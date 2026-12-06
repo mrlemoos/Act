@@ -44,6 +44,22 @@ The inspected controls fit at the minimum window width. Fountain text and the na
 
 ## Agent evidence and remaining boundaries
 
+### Codex generation timeout correction, 6 December 2026
+
+The installed app and the original native generator both reproduced a 600-second Codex generation timeout. The same approved grey-cube prompt completed through a Node subprocess. A text-only request reproduced the native stall, removing image generation from the minimal failure. Changing only the child signal mask to empty made that text request finish; retaining the inherited mask while changing session, descriptor and signal-disposition settings still timed out.
+
+`testBackgroundCommandStartsAgentWithUnblockedSignals` recorded 20 inherited blocked signals, including `SIGCHLD`, before the correction and an empty mask afterwards. The process-group cancellation test still passes. The shared runner now explicitly clears the child signal mask without changing agent permissions, accounts or configuration.
+
+A second regression reproduced rejection of a successful Codex 0.174.0 response. Its final agent-message JSON reported an image in `~/.codex/generated_images/<thread UUID>`, outside the previously accepted import locations. The importer now scopes Codex output to the current invocation's thread and configured Codex home. Regression checks reject other threads, malformed or missing thread events, stale images, reference copies and escaping symlinks.
+
+The complete native generation and import path then passed against real Codex in 21.858 seconds:
+
+```sh
+ACT_TEST_CODEX_IMAGE_RUNTIME=/opt/homebrew/bin/codex swift test --filter CharacterSheetTests.testRealCodexImageGenerationWhenExplicitlyConfigured
+```
+
+This opt-in test sends only the approved grey-cube verification prompt and imports the returned raster. It does not mark a user's connection verified, attach an image to a screenplay, or establish reference editing or other agents' capabilities. The earlier evidence below describes the initial implementation validation.
+
 Read-only inspection confirmed the installed noninteractive CLI flags for Codex 0.167.0, Claude Code 2.1.311, Grok Build 1.0.77 and Cursor Agent 2026.11.05-86047df. Cursor's desktop launcher differs from `cursor-agent`, and the generic `agent` name resolves to Grok on this Mac.
 
 Grok documents native `image_gen` and `image_edit` tools, including absolute image-output paths. Its [headless tool allowlist](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md), [generation implementation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/implementations/grok_build/image_gen/mod.rs) and [editing implementation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/implementations/grok_build/image_edit/mod.rs) informed the adapter. Actual account entitlement is unverified. Act restricts each Grok call to the chosen image tool, denies MCP meta-tools and disables subagents before enabling approval for that restricted tool set.

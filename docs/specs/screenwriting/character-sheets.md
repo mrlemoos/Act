@@ -47,6 +47,8 @@ External prompts are capped at 32,000 UTF-8 bytes. Each invocation gets a fresh 
 
 Generation capability is recorded against the selected executable path, resolved path, modification date and size. An executable update requires verification again. Account/tool changes can still invalidate that record; a subsequent failure preserves work and requires correcting the agent configuration. Capability tests establish actual returned-image behaviour, not a general claim about a vendor or subscription.
 
+External subprocesses start with an empty signal mask rather than inheriting blocked signals from Swift concurrency workers. Codex may report built-in image-tool output beneath `CODEX_HOME/generated_images/<thread UUID>` instead of copying it into the temporary workspace. Act accepts only reported files under the thread started by the current invocation, with the same freshness, raster, size and reference-copy checks. Other threads and symlinks escaping that directory remain rejected.
+
 ## Test seam
 
 Core tests cover action paragraph selection, raw source, linked identity, stale anchors, evidence contracts, sidecar validation, offline process arguments, image import, literal prompts and process-group cancellation. Native tests use the actual editor and document to verify highlights, caret/undo preservation, persisted prompts, image history, conflicts and Save As. Optional native renders and real MLX inference provide separate visual and runtime evidence.

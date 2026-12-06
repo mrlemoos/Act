@@ -85,15 +85,33 @@ public enum CharacterImageGenerator {
             arguments: agent.arguments(prompt: request, directory: directory, reference: referenceURL),
             directory: directory, input: Data(request.utf8), timeout: 600)
         try Task.checkCancellation()
+        return try importImage(agent: agent, output: output, directory: directory,
+                               reference: reference, referenceURL: referenceURL, started: started)
+    }
+
+    static func importImage(agent: CharacterImageAgent, output: String, directory: URL,
+                            reference: Data? = nil, referenceURL: URL? = nil, started: Date,
+                            codexHome: URL = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+                                ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")) throws -> GeneratedCharacterImage {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let reported = reportedPaths(output).map { path in
             path.hasPrefix("/") ? URL(fileURLWithPath: path) : directory.appendingPathComponent(path)
         }
         let grokRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".grok").resolvingSymlinksInPath().path + "/"
+        // Codex saves built-in image-tool results outside the workspace. Trust only
+        // reported files belonging to the thread started by this invocation.
+        let codexRoot: String? = agent == .codex ? output.split(separator: "\n").compactMap { line -> String? in
+            guard let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  event["type"] as? String == "thread.started", let threadID = event["thread_id"] as? String,
+                  UUID(uuidString: threadID)?.uuidString.caseInsensitiveCompare(threadID) == .orderedSame else { return nil }
+            return codexHome.appendingPathComponent("generated_images").resolvingSymlinksInPath()
+                .appendingPathComponent(threadID).path + "/"
+        }.first : nil
         for candidate in files + reported {
             let url = candidate.resolvingSymlinksInPath()
             guard url.path != referenceURL?.resolvingSymlinksInPath().path,
                   url.path.hasPrefix(directory.resolvingSymlinksInPath().path + "/") ||
+                    (codexRoot.map { url.path.hasPrefix($0) } ?? false) ||
                     (agent == .grok && url.path.hasPrefix(grokRoot) && url.path.contains("/images/")) else { continue }
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .creationDateKey, .contentModificationDateKey]),
                   values.isRegularFile == true, let size = values.fileSize, size <= 25_165_824,

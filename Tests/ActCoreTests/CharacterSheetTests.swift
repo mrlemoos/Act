@@ -161,6 +161,72 @@ final class CharacterSheetTests: XCTestCase {
         XCTAssertEqual(image.data, try Data(contentsOf: pngFile))
     }
 
+    func testCodexImportsReportedImageFromCurrentThreadOutputDirectory() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let workspace = directory.appendingPathComponent("workspace")
+        let codexHome = directory.appendingPathComponent("codex-home")
+        let threadID = "01a24d15-a4e9-70c3-aa25-ac081b924431"
+        let imageDirectory = codexHome.appendingPathComponent("generated_images/\(threadID)")
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+        let started = Date()
+        let data = try png()
+        let imageURL = imageDirectory.appendingPathComponent("exec-result.png")
+        try data.write(to: imageURL)
+        // Codex exec emits the final JSON as text inside an agent-message event.
+        let message = String(decoding: try JSONSerialization.data(withJSONObject: ["image_path": imageURL.path], options: .withoutEscapingSlashes), as: UTF8.self)
+        let events: [[String: Any]] = [
+            ["type": "thread.started", "thread_id": threadID],
+            ["type": "item.completed", "item": ["type": "agent_message", "text": message]]
+        ]
+        let output = try events.map { String(decoding: try JSONSerialization.data(withJSONObject: $0, options: .withoutEscapingSlashes), as: UTF8.self) }.joined(separator: "\n")
+        let image = try CharacterImageGenerator.importImage(agent: .codex, output: output,
+            directory: workspace, started: started, codexHome: codexHome)
+        XCTAssertEqual(image.data, data)
+        XCTAssertEqual(image.fileExtension, "png")
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .claude, output: output,
+            directory: workspace, started: started, codexHome: codexHome))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex, output: message,
+            directory: workspace, started: started, codexHome: codexHome))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex,
+            output: output.replacingOccurrences(of: threadID, with: "../other-thread"),
+            directory: workspace, started: started, codexHome: codexHome))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex,
+            output: output.replacingOccurrences(of: "\"thread.started\"", with: "\"other.event\""),
+            directory: workspace, started: started, codexHome: codexHome))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex, output: output,
+            directory: workspace, reference: data, started: started, codexHome: codexHome))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex, output: output,
+            directory: workspace, started: Date().addingTimeInterval(5), codexHome: codexHome))
+
+        // A different thread, even with a fresh valid image, is outside this call.
+        let otherThread = "01a24ce1-a8aa-7e23-9282-4dc47b20f6f4"
+        let otherImageDirectory = codexHome.appendingPathComponent("generated_images/\(otherThread)")
+        try FileManager.default.createDirectory(at: otherImageDirectory, withIntermediateDirectories: true)
+        try data.write(to: otherImageDirectory.appendingPathComponent("exec-result.png"))
+        let wrongThread = output.replacingOccurrences(of: "generated_images/\(threadID)", with: "generated_images/\(otherThread)")
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex, output: wrongThread,
+            directory: workspace, started: started, codexHome: codexHome))
+
+        // A reported path inside the expected directory must not escape by symlink.
+        try FileManager.default.removeItem(at: imageURL)
+        try FileManager.default.createSymbolicLink(at: imageURL,
+            withDestinationURL: otherImageDirectory.appendingPathComponent("exec-result.png"))
+        XCTAssertThrowsError(try CharacterImageGenerator.importImage(agent: .codex, output: output,
+            directory: workspace, started: started, codexHome: codexHome))
+    }
+
+    func testRealCodexImageGenerationWhenExplicitlyConfigured() async throws {
+        guard let executablePath = ProcessInfo.processInfo.environment["ACT_TEST_CODEX_IMAGE_RUNTIME"] else {
+            throw XCTSkip("Set ACT_TEST_CODEX_IMAGE_RUNTIME to approve an actual grey-cube image generation request.")
+        }
+        let image = try await CharacterImageGenerator.generate(agent: .codex,
+            executable: URL(fileURLWithPath: executablePath), prompt: CharacterImageAgent.verificationPrompt)
+        XCTAssertEqual(try CharacterImageGenerator.validate(image.data).fileExtension, image.fileExtension)
+        XCTAssertFalse(image.data.isEmpty)
+    }
+
     func testBackgroundCommandStartsAgentWithUnblockedSignals() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
