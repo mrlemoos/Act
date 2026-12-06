@@ -85,3 +85,5 @@
 "This shot list contains duplicate shot identifiers." = "Diese Einstellungsliste enthält doppelte Einstellungskennungen.";
 "This shot list contains duplicate scene identifiers." = "Diese Einstellungsliste enthält doppelte Szenenkennungen.";
 "Generated shots do not belong to the selected scene." = "Generierte Einstellungen gehören nicht zur ausgewählten Szene.";
+
+"The scene and shared context exceed 12,000 UTF-8 bytes. Shorten the context or scene." = "Szene und gemeinsamer Kontext überschreiten 12.000 UTF-8-Bytes. Kürzen Sie Kontext oder Szene.";

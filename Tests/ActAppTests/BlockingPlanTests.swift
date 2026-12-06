@@ -47,7 +47,7 @@ struct BlockingPlanTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ActBlocking-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = "INT. KITCHEN - DAY #1#\n\nMara waits beside a table.\n"
+        let source = "/**\n# Act context\nWestern animation with strong lines.\n*/\n\nINT. KITCHEN - DAY #1#\n\nMara waits beside a table.\n"
         let document = FountainDocument()
         document.aiReviewRecoveryDirectory = root
         try document.read(from: Data(source.utf8), ofType: "dev.act.fountain")
@@ -64,7 +64,17 @@ struct BlockingPlanTests {
         try JSONSerialization.data(withJSONObject: geography).write(to: first)
         try JSONSerialization.data(withJSONObject: cameras).write(to: second)
         let runtime = root.appendingPathComponent("runtime")
-        try "#!/bin/sh\ncase \"$*\" in *geography*) /bin/cat '\(first.path)' ;; *) /bin/cat '\(second.path)' ;; esac\n".write(to: runtime, atomically: true, encoding: .utf8)
+        try """
+        #!/bin/sh
+        previous=""
+        for argument in "$@"; do
+          if [ "$previous" = "--file" ]; then
+            /usr/bin/grep -F 'Western animation with strong lines.' "$argument" >/dev/null || exit 43
+          fi
+          previous="$argument"
+        done
+        case "$*" in *geography*) /bin/cat '\(first.path)' ;; *) /bin/cat '\(second.path)' ;; esac
+        """.write(to: runtime, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: runtime.path)
         let modelURL = root.appendingPathComponent("model.gguf")
         try Data("GGUFfixture".utf8).write(to: modelURL)

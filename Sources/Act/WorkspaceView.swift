@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum WorkspaceSection: String { case screenplay, shots, characters, board }
+enum WorkspaceSection: String { case screenplay, shots, characters, board, context }
 
 struct WorkspaceView: View {
     @ObservedObject var document: FountainDocument
@@ -41,6 +41,7 @@ struct WorkspaceView: View {
                     Text(L10n.string("Board", table: "Writing")).tag(WorkspaceSection.board)
                     Text(L10n.string("Shot list", table: "Writing")).tag(WorkspaceSection.shots)
                     Text(L10n.string("Characters", table: "Writing")).tag(WorkspaceSection.characters)
+                    Text(L10n.string("Context", table: "Writing")).tag(WorkspaceSection.context)
                 }.pickerStyle(.segmented).labelsHidden().frame(minWidth: 380, idealWidth: 470, maxWidth: 520)
                 Spacer()
                 if !document.aiReview.changes.isEmpty {
@@ -74,7 +75,7 @@ struct WorkspaceView: View {
             .background(Color(nsColor: .windowBackgroundColor))
             Divider()
             HStack(spacing: 0) {
-                if showOutline && workspace != .board {
+                if showOutline && workspace != .board && workspace != .context {
                     outline.frame(width: 228)
                     Divider()
                 }
@@ -82,6 +83,8 @@ struct WorkspaceView: View {
                     if let board = document.projectBoard { ProjectBoardView(document: board) }
                 } else if workspace == .shots {
                     ShotWorkspace(document: document)
+                } else if workspace == .context {
+                    ContextWorkspace(document: document)
                 } else if workspace == .characters {
                     CharacterWorkspace(document: document)
                 } else {

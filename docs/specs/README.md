@@ -36,3 +36,5 @@ Startup checker flags metadata inconsistencies and lifecycle review candidates. 
 - [Project board](project-board.md)
 
 - [App localisation](localisation.md)
+
+- [Shared creative context](shared-creative-context.md): portable Markdown direction in Fountain, native context editing and creative generation.

@@ -8,6 +8,7 @@ Define business concepts, not frameworks, libraries or implementation types. One
 | Scene anchor | Stored persistent scene identity and source fingerprint used to associate planned shots | A saved scene ID plus its text hash | A changed or missing scene requires review; the visible number does not define identity |
 | Scene number | Editable label stored in a Fountain heading suffix | `#12A#` for an inserted scene | A production reference, distinct from persistent scene identity |
 | Persistent scene identity | Saved scene ID carried in the screenplay's `.scenes.json` sidecar | Existing shots retain their scene ID after renumbering | Ambiguous external edits require explicit relinking |
+| Shared creative context | Writer-authored Markdown direction in the screenplay's marked Act context comment | Western animation with strong lines | Shared defaults for creative generation, distinct from physical screenplay evidence |
 | Shot list | Separate editable planning document linked to screenplay scenes | FirstLight.shots.json | Not embedded into Fountain source |
 | Character mark | Explicitly selected name occurrence inside an action paragraph, linked to a character and colour | ORLEANS highlighted in his introduction | Does not automatically mark other occurrences or change Fountain |
 | Action paragraph | Contiguous Fountain action lines containing a marked name, bounded by blank lines or another element type | A physical introduction split across two lines | Dialogue and adjacent paragraphs are excluded |

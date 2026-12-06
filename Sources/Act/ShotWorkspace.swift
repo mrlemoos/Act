@@ -207,8 +207,9 @@ final class ShotWorkspaceModel: ObservableObject {
         task = Task {
             defer { isGenerating = false; task = nil }
             do {
-                let shots = try await LocalShotGenerator().generate(sceneID: scene.id, heading: scene.heading, source: scene.text, configuration: .init(executableURL: executableURL, modelURL: modelURL))
+                let shots = try await LocalShotGenerator().generate(sceneID: scene.id, heading: scene.heading, source: scene.text, configuration: .init(executableURL: executableURL, modelURL: modelURL), context: FountainContext(source: source))
                 try Task.checkCancellation()
+                guard screenplayFingerprint == SceneAnchor.digest(source) else { throw FountainContextError.conflict }
                 try list.replaceShots(for: anchor, with: shots)
                 list.sourceFingerprint = SceneAnchor.digest(source)
                 status = L10n.format(shots.count == 1 ? "Generated %d shot. Review and edit before saving." : "Generated %d shots. Review and edit before saving.", shots.count, table: "Shots")

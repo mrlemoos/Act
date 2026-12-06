@@ -261,6 +261,26 @@ struct AutomationTests {
         }
     }
 
+    @Test func imageRequestIncludesCurrentSharedContextAndContextEditsMakeItStale() throws {
+        let f = try Fixture(source: source); defer { f.close() }
+        let doc = f.document
+        try doc.setSharedContext("## Visual direction\nWestern animation with strong lines.")
+        let listed = try f.service.perform(request("shots.list", doc))
+        let added = try f.service.perform(request("shots.add", doc, ["sceneID": .string(doc.screenplay.scenes[0].id)], revision: listed["result"]["revision"].string))
+        let id = added["result"]["list"]["shots"].array![0]["id"]
+        let prepared = try f.service.perform(request("images.prepare", doc, ["targetKind": .string("shot"), "targetID": id, "prompt": .string("A wide view of the room.")]))
+        #expect(prepared["ok"].bool == true)
+        #expect(prepared["result"]["prompt"].string?.contains("Western animation with strong lines.") == true)
+        let jobID = try #require(prepared["result"]["id"].string)
+        try doc.setSharedContext("Watercolour.")
+        let image = f.directory.appendingPathComponent("context-frame.png")
+        let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 128, pixelsHigh: 128, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: image)
+        let imported = try f.service.perform(request("images.import", doc, ["jobID": .string(jobID), "path": .string(image.path)]))
+        #expect(imported["result"]["state"].string == "stale")
+        #expect(try f.service.perform(request("images.list", doc))["result"]["versions"].array?.isEmpty == true)
+    }
+
     @Test func configuredFixtureAgentCannotRunBeforeApprovalAndRunsOnlyOnce() async throws {
         let f = try Fixture(source: source); defer { f.close() }
         let doc = f.document

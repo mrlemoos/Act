@@ -85,3 +85,5 @@
 "This shot list contains duplicate shot identifiers." = "This shot list contains duplicate shot identifiers.";
 "This shot list contains duplicate scene identifiers." = "This shot list contains duplicate scene identifiers.";
 "Generated shots do not belong to the selected scene." = "Generated shots do not belong to the selected scene.";
+
+"The scene and shared context exceed 12,000 UTF-8 bytes. Shorten the context or scene." = "The scene and shared context exceed 12,000 UTF-8 bytes. Shorten the context or scene.";

@@ -148,6 +148,21 @@ final class FountainDocument: NSDocument, ObservableObject {
         if !deferringOutline { refreshOutline() }
     }
 
+    @Published var contextDraft: String?
+    var contextDraftBaseline = ""
+
+    func setSharedContext(_ markdown: String, expected: String? = nil) throws {
+        let context = try FountainContext(source: source)
+        if let expected, context.markdown != expected { throw FountainContextError.conflict }
+        let updated = try context.updating(source, markdown: markdown)
+        guard !updated.isLiterallyEqual(to: source) else { return }
+        let ownsGroup = undoManager?.groupingLevel == 0
+        if ownsGroup { undoManager?.beginUndoGrouping() }
+        defer { if ownsGroup { undoManager?.endUndoGrouping() } }
+        replaceSource(updated)
+        undoManager?.setActionName(L10n.string("Shared context", table: "Writing"))
+    }
+
     func setPaper(_ paper: ScreenplayPaper) {
         replaceSource(paper.updating(source))
         undoManager?.setActionName(L10n.string("Paper size", table: "Writing"))

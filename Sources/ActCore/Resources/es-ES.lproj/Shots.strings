@@ -85,3 +85,5 @@
 "This shot list contains duplicate shot identifiers." = "Esta lista de planos contiene identificadores de plano duplicados.";
 "This shot list contains duplicate scene identifiers." = "Esta lista de planos contiene identificadores de escena duplicados.";
 "Generated shots do not belong to the selected scene." = "Los planos generados no pertenecen a la escena seleccionada.";
+
+"The scene and shared context exceed 12,000 UTF-8 bytes. Shorten the context or scene." = "La escena y el contexto compartido superan los 12.000 bytes UTF-8. Acorta el contexto o la escena.";

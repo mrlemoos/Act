@@ -93,6 +93,7 @@ final class BlockingPlanBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
         let encoder = JSONEncoder()
         let shotData = try encoder.encode(shots.list.shots.filter { $0.sceneID == sceneID })
         return ["sceneID": scene.id, "heading": scene.heading, "source": scene.text,
+                "sharedContext": try FountainContext(source: document.source).markdown,
                 "shots": try JSONSerialization.jsonObject(with: shotData)]
     }
     func update() {
@@ -229,6 +230,7 @@ final class BlockingPlanBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
         let helper = helperURL ?? app.appendingPathComponent("Helpers/act-blocking")
         guard FileManager.default.isExecutableFile(atPath: helper.path) else { throw BlockingBridgeError.message("Blocking-plan helper is missing. Rebuild or reinstall Act.") }
         var input = payload; input["runtime"] = runtime.path; input["model"] = model.path
+        input["scene"] = try sceneData()
         let data = try JSONSerialization.data(withJSONObject: input)
         guard data.count <= 128000 else { throw BlockingBridgeError.message("Scene and shot data exceed the generation limit.") }
         let process = BlockingHelperRun(); run = process

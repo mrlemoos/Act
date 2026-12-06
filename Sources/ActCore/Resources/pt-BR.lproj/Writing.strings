@@ -79,3 +79,10 @@
 "Zoom out" = "Diminuir zoom";
 "Zoom in" = "Aumentar zoom";
 "Reset to 100%" = "Redefinir para 100%";
+
+"Context" = "Contexto";
+"Shared context" = "Contexto compartilhado";
+"Creative direction for character images, storyboards, shot planning and blocking." = "Direção criativa para imagens de personagens, storyboards, listas de planos e marcação de cena.";
+"Write Markdown. Applied changes are saved in the screenplay and support Undo." = "Escreva em Markdown. As alterações aplicadas são salvas no roteiro e podem ser desfeitas.";
+"Reload context" = "Recarregar contexto";
+"Apply context" = "Aplicar contexto";

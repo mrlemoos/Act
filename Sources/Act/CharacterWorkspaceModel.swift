@@ -200,8 +200,12 @@ final class CharacterWorkspaceModel: ObservableObject {
         do {
             let reference = iterate ? try imageData(for: character.activeVersion) : nil
             guard !iterate || reference != nil else { throw CharacterSheetError.missingImage }
-            guard approve(prompt: character.prompt, agent: connection.agent, reference: reference) else { return }
-            let prompt = character.prompt, referenceID = iterate ? character.activeVersionID : nil
+            let prompt = try FountainContext(source: source).including(in: character.prompt)
+            guard prompt.utf8.count <= 32_000 else {
+                throw CharacterSheetError.operation(L10n.string("Enter a prompt of at most 32,000 UTF-8 bytes.", table: "Characters"))
+            }
+            guard approve(prompt: prompt, agent: connection.agent, reference: reference) else { return }
+            let referenceID = iterate ? character.activeVersionID : nil
             isBusy = true; status = iterate ? L10n.string("Iterating on the active sheet…", table: "Characters") : L10n.string("Generating character sheet…", table: "Characters")
             task = Task {
                 defer { isBusy = false; task = nil }

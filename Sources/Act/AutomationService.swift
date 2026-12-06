@@ -470,11 +470,13 @@ final class AutomationService: ObservableObject {
         if r.operation == "shots.generate" {
             guard let scene = doc.screenplay.scenes.first(where: { $0.id == p["sceneID"]?.string }) else { throw AutomationFailure("missing_anchor", "Choose a current sceneID.") }
             guard let executable = doc.shotWorkspace.executableURL, let model = doc.shotWorkspace.modelURL else { throw AutomationFailure("setup_required", "Configure Local AI in Act first.") }
-            let job = AutomationJob(documentPath: screenplayURL.path, targetID: scene.id, targetKind: "shots", prompt: scene.text, references: [], referenceHashes: [], inputFingerprint: SceneAnchor.digest(scene.text), state: "running")
+            let context = try FountainContext(source: doc.source)
+            let shotPrompt = context.including(in: scene.text)
+            let job = AutomationJob(documentPath: screenplayURL.path, targetID: scene.id, targetKind: "shots", prompt: shotPrompt, references: [], referenceHashes: [], inputFingerprint: SceneAnchor.digest(shotPrompt), state: "running")
             state.jobs.append(job); try persist()
             tasks[job.id] = Task {
                 do {
-                    let shots = try await LocalShotGenerator().generate(sceneID: scene.id, heading: scene.heading, source: scene.text, configuration: .init(executableURL: executable, modelURL: model))
+                    let shots = try await LocalShotGenerator().generate(sceneID: scene.id, heading: scene.heading, source: scene.text, configuration: .init(executableURL: executable, modelURL: model), context: context)
                     try Task.checkCancellation()
                     let path = try resultURL(for: job, extension: "json")
                     try JSONEncoder().encode(shots).write(to: path, options: .withoutOverwriting)
@@ -487,7 +489,7 @@ final class AutomationService: ObservableObject {
         if r.operation == "shots.apply" {
             guard let job = jobs.first(where: { $0.id == p["jobID"]?.string }), job.targetKind == "shots", job.documentPath == screenplayURL.path,
                   job.state == "ready", let path = job.resultPath,
-                  let scene = doc.screenplay.scenes.first(where: { $0.id == job.targetID }), SceneAnchor.digest(scene.text) == job.inputFingerprint else {
+                  let scene = doc.screenplay.scenes.first(where: { $0.id == job.targetID }), SceneAnchor.digest(try FountainContext(source: doc.source).including(in: scene.text)) == job.inputFingerprint else {
                 throw AutomationFailure("stale_result", "Generated shots no longer match this scene or are not ready.")
             }
             let generated = try JSONDecoder().decode([Shot].self, from: Data(contentsOf: managed(URL(fileURLWithPath: path))))
@@ -598,7 +600,10 @@ final class AutomationService: ObservableObject {
             let url = try managed(URL(fileURLWithPath: path))
             return .string(SceneAnchor.digest(try imageBytes(url).base64EncodedString()))
         }
-        return SceneAnchor.digest(String(decoding: try AutomationValue.object(["target": target, "references": .array(hashes)]).data(), as: UTF8.self))
+        var inputs: [String: AutomationValue] = ["target": target, "references": .array(hashes)]
+        let context = try FountainContext(source: doc.source).markdown
+        if !context.isEmpty { inputs["sharedContext"] = .string(context) }
+        return SceneAnchor.digest(String(decoding: try AutomationValue.object(inputs).data(), as: UTF8.self))
     }
 
     private func imageBytes(_ url: URL) throws -> Data {
@@ -658,6 +663,7 @@ final class AutomationService: ObservableObject {
                 paths.append(path.path); hashes.append(SceneAnchor.digest(try imageBytes(path).base64EncodedString()))
                 prompt += "\nReference \(index + 1): \(character.name)"
             }
+            prompt = try FountainContext(source: doc.source).including(in: prompt)
             guard prompt.utf8.count <= 32_000 else { throw AutomationFailure("invalid_parameters", "Complete outgoing prompt exceeds 32,000 UTF-8 bytes.") }
             let fingerprint = try imageFingerprint(doc, kind: kind, id: id, references: paths)
             let job = AutomationJob(documentPath: url.path, targetID: id, targetKind: kind, prompt: prompt, references: paths, referenceHashes: hashes, inputFingerprint: fingerprint, state: "prepared")

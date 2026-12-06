@@ -1,6 +1,6 @@
 export type Point = { x: number; y: number };
 export type Shot = { id: string; sceneID: string; framing: string; action: string; cameraMovement: string; rationale: string };
-export type SceneInput = { sceneID: string; heading: string; source: string; shots: Shot[] };
+export type SceneInput = { sceneID: string; heading: string; source: string; shots: Shot[]; sharedContext?: string };
 export type Reference = { id: string; name: string; dataURL: string; notes: string };
 export type Item = Point & { id: string; kind: 'actor' | 'set'; label: string; width: number; height: number; inferred: boolean; facing?: number };
 export type ActorPosition = Point & { actorID: string; end: Point | null; facing?: number };
@@ -55,7 +55,8 @@ export function validateScene(value: unknown): SceneInput {
     return { id: identifier(s.id), sceneID, framing: text(s.framing), action: text(s.action, 12000), cameraMovement: text(s.cameraMovement), rationale: text(s.rationale, 12000) };
   });
   unique(shots.map(s => s.id));
-  return { sceneID, heading: text(v.heading), source: text(v.source, 32000), shots };
+  const sharedContext = v.sharedContext === undefined ? '' : text(v.sharedContext, 32000);
+  return { sceneID, heading: text(v.heading), source: text(v.source, 32000), shots, ...(sharedContext ? { sharedContext } : {}) };
 }
 export function validateReferences(value: unknown): Reference[] {
   const refs = array(value, 4).map(raw => {

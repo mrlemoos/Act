@@ -122,9 +122,16 @@ test('real subprocess boundary supports offline flags, failures and cancellation
     await writeFile(first, JSON.stringify(geography)); await writeFile(second, JSON.stringify(cameras));
     await writeFile(runtime, `#!/bin/sh
 case " $* " in *" --offline "*) ;; *) exit 42;; esac
+previous=""
+for argument in "$@"; do
+  if [ "$previous" = "--file" ]; then
+    grep -F 'Western animation with strong lines.' "$argument" >/dev/null || exit 43
+  fi
+  previous="$argument"
+done
 case "$*" in *geography*) cat '${first}' ;; *) cat '${second}' ;; esac
 `, { mode: 0o700 });
-    const result = await generate({ runtime, model, scene, references: [] });
+    const result = await generate({ runtime, model, scene: { ...scene, sharedContext: 'Western animation with strong lines.' }, references: [] });
     expect(result.items.map(i => i.id)).toEqual(['actor-1', 'set-2']);
     expect(result.overlays.map(o => o.shotID)).toEqual(scene.shots.map(s => s.id));
     expect(result.overlays.every(o => o.actors.some(a => a.actorID === 'actor-1'))).toBe(true);
@@ -138,4 +145,19 @@ case "$*" in *geography*) cat '${first}' ;; *) cat '${second}' ;; esac
     setTimeout(() => abort.abort(), 100);
     await expect(pending).rejects.toThrow('cancelled');
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+
+test('shared context survives plan snapshots and changing it invalidates a draft', () => {
+  const contextualScene = { ...copy(scene), sharedContext: 'Western animation with strong lines.' };
+  const w = new BlockingWorkspace(contextualScene);
+  acceptInitial(w);
+  const reopened = decodePlan(encodePlan(w.session.plan!), scene.sceneID);
+  expect(reopened.scene.sharedContext).toBe(contextualScene.sharedContext);
+  expect(stale(reopened, { ...contextualScene, sharedContext: 'Watercolour.' })).toBe(true);
+  const input = w.begin();
+  w.scene = { ...contextualScene, sharedContext: 'Watercolour.' };
+  w.receive(copy(layout), input);
+  expect(w.canAccept).toBe(false);
+  expect(() => w.accept()).toThrow('changed');
 });

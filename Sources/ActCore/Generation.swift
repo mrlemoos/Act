@@ -3,7 +3,7 @@ import CryptoKit
 import Darwin
 
 public enum GenerationError: LocalizedError, Equatable, Sendable {
-    case runtimeMissing, modelMissing, invalidModel, emptyScene, sceneTooLong, invalidOutput, downloadFailed, checksumMismatch, timedOut
+    case runtimeMissing, modelMissing, invalidModel, emptyScene, sceneTooLong, contextTooLong, invalidOutput, downloadFailed, checksumMismatch, timedOut
     case runtimeFailed(String)
 
     public var errorDescription: String? {
@@ -13,6 +13,7 @@ public enum GenerationError: LocalizedError, Equatable, Sendable {
         case .invalidModel: L10n.string("This file is not a GGUF model. Choose a complete model file.", table: "Shots")
         case .emptyScene: L10n.string("Select a scene with screenplay text before generating shots.", table: "Shots")
         case .sceneTooLong: L10n.string("This scene exceeds the local generation limit of 12,000 UTF-8 bytes. Split it into shorter scenes.", table: "Shots")
+        case .contextTooLong: L10n.string("The scene and shared context exceed 12,000 UTF-8 bytes. Shorten the context or scene.", table: "Shots")
         case .invalidOutput: L10n.string("The model did not return a complete shot list. Retry or choose another instruction model.", table: "Shots")
         case .downloadFailed: L10n.string("Model download failed. Check your connection and available storage, then retry.", table: "Shots")
         case .checksumMismatch: L10n.string("The downloaded model failed verification. Retry the download.", table: "Shots")
@@ -101,11 +102,12 @@ public struct LocalModelStore: Sendable {
 public struct LocalShotGenerator: Sendable {
     public init() {}
 
-    public func generate(sceneID: String, heading: String, source: String, configuration: LocalGenerationConfiguration) async throws -> [Shot] {
+    public func generate(sceneID: String, heading: String, source: String, configuration: LocalGenerationConfiguration, context: FountainContext? = nil) async throws -> [Shot] {
         try Task.checkCancellation()
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw GenerationError.emptyScene }
         // A byte cap bounds worst-case tokenisation within the fixed context, including multilingual scripts.
         guard source.utf8.count <= 12_000 else { throw GenerationError.sceneTooLong }
+        guard source.utf8.count + (context?.markdown.utf8.count ?? 0) <= 12_000 else { throw GenerationError.contextTooLong }
         guard FileManager.default.isExecutableFile(atPath: configuration.executableURL.path) else { throw GenerationError.runtimeMissing }
         guard FileManager.default.isReadableFile(atPath: configuration.modelURL.path) else { throw GenerationError.modelMissing }
         let model = try FileHandle(forReadingFrom: configuration.modelURL)
@@ -121,7 +123,8 @@ public struct LocalShotGenerator: Sendable {
         let systemURL = temporary.appendingPathComponent("system.txt")
         try Self.systemPrompt(maximumShots: configuration.maximumShots).write(to: systemURL, atomically: true, encoding: .utf8)
         let promptURL = temporary.appendingPathComponent("prompt.txt")
-        try Self.scenePrompt(heading: heading, source: source, maximumShots: configuration.maximumShots).write(to: promptURL, atomically: true, encoding: .utf8)
+        let scenePrompt = Self.scenePrompt(heading: heading, source: source, maximumShots: configuration.maximumShots)
+        try (context?.including(in: scenePrompt) ?? scenePrompt).write(to: promptURL, atomically: true, encoding: .utf8)
         let schemaURL = temporary.appendingPathComponent("schema.json")
         try Self.schema(maximumShots: configuration.maximumShots).write(to: schemaURL, atomically: true, encoding: .utf8)
         let outputURL = temporary.appendingPathComponent("output.txt")

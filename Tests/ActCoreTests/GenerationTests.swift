@@ -156,6 +156,35 @@ final class GenerationTests: XCTestCase {
         XCTAssertEqual(source, "INT. HOME - DAY\n\nThe door opens.")
     }
 
+    func testShotSubprocessReceivesSharedContextAlongsideScene() async throws {
+        let fixture = try makeRuntime(script: """
+        #!/bin/sh
+        while [ "$#" -gt 0 ]; do
+          if [ "$1" = "--file" ]; then
+            shift
+            /usr/bin/grep -F 'Western animation with strong lines.' "$1" >/dev/null || exit 21
+            /usr/bin/grep -F 'PICTURE 1: The door opens.' "$1" >/dev/null || exit 22
+          fi
+          shift
+        done
+        printf '%s' '{"shots":[{"framing":"Wide","action":"The door opens.","cameraMovement":"Static","rationale":"Establish location."}]}'
+        """)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = try FountainContext(source: "/**\n# Act context\nWestern animation with strong lines.\n*/")
+        let shots = try await LocalShotGenerator().generate(sceneID: "one", heading: "INT. HOME - DAY", source: "The door opens.", configuration: fixture.configuration, context: context)
+        XCTAssertEqual(shots.count, 1)
+    }
+
+    func testSharedContextCannotSilentlyExceedLocalInputLimit() async throws {
+        let fixture = try makeRuntime(script: "#!/bin/sh\nexit 99\n")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = try FountainContext(source: "/**\n# Act context\n" + String(repeating: "é", count: 6_000) + "\n*/")
+        do {
+            _ = try await LocalShotGenerator().generate(sceneID: "one", heading: "INT. HOME - DAY", source: "Door.", configuration: fixture.configuration, context: context)
+            XCTFail("Oversized shared context must fail before invoking the runtime")
+        } catch { XCTAssertEqual(error as? GenerationError, .contextTooLong) }
+    }
+
     func testCancellationTerminatesGeneration() async throws {
         let fixture = try makeRuntime(script: "#!/bin/sh\n: > \"$0.started\"\nexec /bin/sleep 30\n")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
