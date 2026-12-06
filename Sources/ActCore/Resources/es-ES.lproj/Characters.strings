@@ -127,3 +127,9 @@
 "Physical appearance" = "Aspecto físico";
 "This occurrence is already marked." = "Esta aparición ya está marcada.";
 "The character library exceeds its 16 MB metadata limit. Save a separate screenplay copy before adding more history." = "La biblioteca de personajes supera el límite de metadatos de 16 MB. Guarda una copia separada del guion antes de añadir más historial.";
+
+"Install and sign in to %@ in your terminal, then retry." = "Instala e inicia sesión en %@ desde el terminal y vuelve a intentarlo.";
+
+"Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Los agentes de imágenes instalados están disponibles de inmediato. Elige un agente y genera desde el prompt del personaje.";
+"Installed" = "Instalado";
+"Not installed" = "No instalado";

@@ -158,8 +158,8 @@ struct CharacterWorkspace: View {
                     Spacer()
                     if character.activeVersion != nil {
                         Button(L10n.string("Iterate on active sheet", table: "Characters")) { model.generate(id: character.id, iterate: true) }
-                            .disabled(model.isBusy || model.selectedConnection?.canEdit != true || character.prompt.isEmpty)
-                            .help(model.selectedConnection?.canEdit == true ? L10n.string("Send the active image with this prompt", table: "Characters") : L10n.string("Verify reference-image editing in Character Tools first", table: "Characters"))
+                            .disabled(model.isBusy || model.selectedConnection == nil || character.prompt.isEmpty)
+                            .help(L10n.string("Send the active image with this prompt", table: "Characters"))
                     }
                     Button(L10n.string("Generate new sheet", table: "Characters")) { model.generate(id: character.id, iterate: false) }
                         .disabled(model.isBusy || model.selectedConnection == nil || character.prompt.isEmpty)
@@ -190,22 +190,16 @@ struct CharacterWorkspace: View {
             }
             Divider()
             Text(L10n.string("Image agents", table: "Characters")).font(.headline)
-            Text(L10n.string("Sign in and configure image tools in your terminal. Each test generates an image and may incur charges. Only agents that pass appear in the generation picker.", table: "Characters"))
+            Text(L10n.string("Installed image agents are available immediately. Choose an agent and generate from the character prompt.", table: "Characters"))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(CharacterImageAgent.allCases) { agent in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(agent.title).fontWeight(.medium)
-                        Spacer()
-                        Button(L10n.string("Choose…", table: "Characters")) { model.chooseAgent(agent) }
-                        Button(L10n.string("Test generation", table: "Characters")) { model.verify(agent, editing: false) }
-                        Button(L10n.string("Test editing", table: "Characters")) { model.verify(agent, editing: true) }.disabled(model.connection(for: agent)?.canGenerate != true)
-                    }
-                    let connection = model.connection(for: agent)
-                    Text(connection?.canEdit == true ? L10n.string("Generation and reference editing verified", table: "Characters") : connection?.canGenerate == true ? L10n.string("Generation verified · reference editing disabled", table: "Characters") : L10n.string("Not verified", table: "Characters"))
-                        .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(agent.title).fontWeight(.medium)
+                    Spacer()
+                    Text(L10n.string(model.availableAgents.contains { $0.agent == agent } ? "Installed" : "Not installed", table: "Characters"))
+                        .foregroundStyle(.secondary)
                 }
-            }.disabled(model.isBusy)
+            }
             if model.isBusy { HStack { ProgressView().controlSize(.small); Text(model.status).font(.caption); Spacer(); Button(L10n.string("Cancel", table: "Characters")) { model.cancel() } } }
             if let error = model.error { Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
             HStack { Spacer(); Button(L10n.string("Done", table: "Characters")) { showingTools = false }.keyboardShortcut(.defaultAction) }

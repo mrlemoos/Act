@@ -127,3 +127,9 @@
 "Physical appearance" = "Körperliches Erscheinungsbild";
 "This occurrence is already marked." = "Dieses Vorkommen ist bereits markiert.";
 "The character library exceeds its 16 MB metadata limit. Save a separate screenplay copy before adding more history." = "Die Figurenbibliothek überschreitet das Metadatenlimit von 16 MB. Speichern Sie eine separate Drehbuchkopie, bevor Sie weitere Versionen hinzufügen.";
+
+"Install and sign in to %@ in your terminal, then retry." = "Installieren Sie %@ und melden Sie sich im Terminal an. Versuchen Sie es dann erneut.";
+
+"Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Installierte Bildagenten sind sofort verfügbar. Wählen Sie einen Agenten und erzeugen Sie ein Bild mit der Figurenbeschreibung.";
+"Installed" = "Installiert";
+"Not installed" = "Nicht installiert";

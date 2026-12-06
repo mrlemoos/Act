@@ -135,6 +135,35 @@ final class CharacterSheetTests: XCTestCase {
         XCTAssertEqual(edit[edit.firstIndex(of: "--tools")! + 1], "image_edit")
     }
 
+    func testAgentCommandDiscoveryUsesAbsolutePATHAndCursorCommandName() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let bin = directory.appendingPathComponent("custom bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let command = bin.appendingPathComponent("cursor-agent")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: command)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
+        XCTAssertEqual(CharacterImageAgent.cursor.resolveExecutable(
+            environment: ["PATH": ":relative/bin:\(bin.path)"], homeDirectory: directory), command)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: command.path)
+        XCTAssertNotEqual(CharacterImageAgent.cursor.resolveExecutable(
+            environment: ["PATH": bin.path], homeDirectory: directory), command)
+    }
+
+    func testInstalledAgentCanGenerateAndEditWithoutVerification() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let executable = try runtime("#!/bin/sh\nexit 0\n", directory: directory)
+        let connection = ImageAgentConnection(agent: .codex, executable: executable)
+        XCTAssertFalse(connection.generationVerified)
+        XCTAssertFalse(connection.editingVerified)
+        XCTAssertTrue(connection.canGenerate)
+        XCTAssertTrue(connection.canEdit)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: executable.path)
+        XCTAssertFalse(connection.canGenerate)
+        XCTAssertFalse(connection.canEdit)
+    }
+
     func testAgentOutputParsesNestedJSONAndRejectsInvalidImages() throws {
         let output = #"{"result":"{\"image_path\":\"/tmp/a.png\"}"}"#
         XCTAssertEqual(CharacterImageGenerator.reportedPaths(output), ["/tmp/a.png"])

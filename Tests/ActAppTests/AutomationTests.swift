@@ -272,8 +272,7 @@ struct AutomationTests {
         // A local fixture stands in for an approved provider; no account or network is used.
         try Data(("#!/bin/sh\nprintf 'invoked\\n' >> " + quoted(marker.path) + "\n/bin/cp " + quoted(image.path) + " generated.png\n").utf8).write(to: executable)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        var connection = ImageAgentConnection(agent: .codex, executable: executable)
-        connection.generationVerified = true
+        let connection = ImageAgentConnection(agent: .codex, executable: executable)
         doc.characterWorkspace.connections = [connection]
         let listed = try f.service.perform(request("shots.list", doc))
         let added = try f.service.perform(request("shots.add", doc, ["sceneID": .string(doc.screenplay.scenes[0].id)], revision: listed["result"]["revision"].string))

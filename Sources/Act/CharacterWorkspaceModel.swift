@@ -41,15 +41,17 @@ final class CharacterWorkspaceModel: ObservableObject {
         self.defaults = defaults
         mlxExecutable = defaults.string(forKey: "Act.characterMLXExecutable").map { URL(fileURLWithPath: $0) } ?? MLXExtractionConfiguration.discoveredExecutable
         mlxModel = defaults.string(forKey: "Act.characterMLXModel").map { URL(fileURLWithPath: $0) }
-        if let data = defaults.data(forKey: "Act.imageAgentConnections"), let decoded = try? JSONDecoder().decode([ImageAgentConnection].self, from: data) {
-            connections = decoded
-            selectedAgent = availableAgents.first?.agent
-        }
+        selectedAgent = availableAgents.first?.agent
     }
 
-    var availableAgents: [ImageAgentConnection] { connections.filter(\.canGenerate) }
+    var availableAgents: [ImageAgentConnection] {
+        CharacterImageAgent.allCases.compactMap { agent in
+            if let connection = connections.first(where: { $0.agent == agent }), connection.isCurrent { return connection }
+            return agent.discoveredExecutable.map { ImageAgentConnection(agent: agent, executable: $0) }
+        }
+    }
     var selectedCharacter: CharacterReference? { library.characters.first { $0.id == selectedID } }
-    var selectedConnection: ImageAgentConnection? { availableAgents.first { $0.agent == selectedAgent } }
+    var selectedConnection: ImageAgentConnection? { availableAgents.first { $0.agent == selectedAgent } ?? availableAgents.first }
 
     func parsedScreenplay(for source: String) -> FountainScreenplay {
         if let cachedScreenplay, cachedScreenplay.source.isLiterallyEqual(to: source) { return cachedScreenplay }
@@ -195,7 +197,6 @@ final class CharacterWorkspaceModel: ObservableObject {
         guard let directory else { error = L10n.string("Save the screenplay before generating a character sheet.", table: "Characters"); return }
         save()
         guard !isDirty else { return }
-        guard !iterate || connection.canEdit else { error = L10n.string("Verify reference-image editing for this agent first.", table: "Characters"); return }
         do {
             let reference = iterate ? try imageData(for: character.activeVersion) : nil
             guard !iterate || reference != nil else { throw CharacterSheetError.missingImage }
@@ -241,62 +242,6 @@ final class CharacterWorkspaceModel: ObservableObject {
         else { error = L10n.string("Choose an executable mlx_lm.generate file.", table: "Characters") }
     }
 
-    func connection(for agent: CharacterImageAgent) -> ImageAgentConnection? { connections.first { $0.agent == agent } }
-
-    func chooseAgent(_ agent: CharacterImageAgent) {
-        let panel = NSOpenPanel(); panel.title = L10n.format("Choose %@ executable", agent.title, table: "Characters"); panel.showsHiddenFiles = true
-        guard panel.runModal() == .OK, let url = panel.url, FileManager.default.isExecutableFile(atPath: url.path) else { return }
-        connections.removeAll { $0.agent == agent }
-        connections.append(.init(agent: agent, executable: url)); persistConnections()
-    }
-
-    func verify(_ agent: CharacterImageAgent, editing: Bool) {
-        guard !isBusy else { return }
-        guard var connection = connection(for: agent) ?? agent.discoveredExecutable.map({ ImageAgentConnection(agent: agent, executable: $0) }) else {
-            error = L10n.format("Install and sign in to %@, or choose its executable.", agent.title, table: "Characters"); return
-        }
-        let reference = editing ? connection.verificationImage : nil
-        guard !editing || (connection.canGenerate && reference != nil) else { error = L10n.string("Verify image generation first.", table: "Characters"); return }
-        let prompt = editing ? CharacterImageAgent.editingVerificationPrompt : CharacterImageAgent.verificationPrompt
-        guard approve(prompt: prompt, agent: agent, reference: reference) else { return }
-        isBusy = true; status = L10n.format(editing ? "Testing %@ reference editing…" : "Testing %@ image generation…", agent.title, table: "Characters")
-        task = Task {
-            defer { isBusy = false; task = nil }
-            do {
-                let image = try await CharacterImageGenerator.generate(agent: agent, executable: URL(fileURLWithPath: connection.executablePath), prompt: prompt, reference: reference)
-                try Task.checkCancellation()
-                connection.executableFingerprint = ImageAgentConnection.fingerprint(URL(fileURLWithPath: connection.executablePath))
-                connection.generationVerified = true
-                if editing { connection.editingVerified = true }
-                else { connection.verificationImage = image.data; connection.editingVerified = false }
-                connections.removeAll { $0.agent == agent }; connections.append(connection)
-                selectedAgent = agent; persistConnections()
-                status = L10n.format(editing ? "%@ returned a valid image. Inspect the test result to check the requested edit." : "%@ returned a valid image. Inspect the test result to check the grey cube.", agent.title, table: "Characters")
-                // Capability tests return a real image, so users can inspect semantic success as well as file validity.
-                showVerification(image.data, agent: agent, editing: editing)
-            } catch is CancellationError { status = L10n.string("Agent test cancelled.", table: "Characters") }
-            catch {
-                if let index = connections.firstIndex(where: { $0.agent == agent }) {
-                    if editing { connections[index].editingVerified = false } else { connections[index].generationVerified = false; connections[index].editingVerified = false }
-                    persistConnections()
-                }
-                self.error = error.localizedDescription; status = L10n.string("Agent test failed. No capability enabled.", table: "Characters")
-            }
-        }
-    }
-
-    private func showVerification(_ data: Data, agent: CharacterImageAgent, editing: Bool) {
-        let alert = NSAlert(); alert.messageText = L10n.format(editing ? "Did %@ change the cube to blue?" : "Did %@ generate a grey cube?", agent.title, table: "Characters")
-        alert.informativeText = L10n.string("Confirm only if the image matches the test. A valid image file alone does not prove the requested tool worked.", table: "Characters")
-        let view = NSImageView(frame: NSRect(x: 0, y: 0, width: 360, height: 250)); view.imageScaling = .scaleProportionallyUpOrDown; view.image = NSImage(data: data)
-        alert.accessoryView = view; alert.addButton(withTitle: L10n.string("Confirm", table: "Characters")); alert.addButton(withTitle: L10n.string("Failed", table: "Characters"))
-        if alert.runModal() != .alertFirstButtonReturn, let index = connections.firstIndex(where: { $0.agent == agent }) {
-            if editing { connections[index].editingVerified = false } else { connections[index].generationVerified = false; connections[index].editingVerified = false }
-            persistConnections()
-        }
-    }
-
-    private func persistConnections() { defaults.set(try? JSONEncoder().encode(connections), forKey: "Act.imageAgentConnections") }
     func cancel() { task?.cancel() }
 
     private func approve(prompt: String, agent: CharacterImageAgent, reference: Data?) -> Bool {

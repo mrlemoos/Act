@@ -18,7 +18,7 @@ Characters is a workspace beside Screenplay and Shot list. Local MLX extracts ex
 
 The writer edits the prompt and chooses when to generate. The default asks for front, profile, back and facial expressions on a neutral background. A generation request always previews the exact description and any reference image before transmission. Act supplies no screenplay file to the external agent. The agent may have its own account, instructions, hooks and image tools.
 
-Act starts a terminal executable as a background subprocess, waits for completion, validates its raster output and imports it into the character library. Codex, Claude Code, Grok Build and Cursor Agent have distinct adapters. Only connections which pass an explicit, user-approved sample image generation test appear in the generation picker. The user inspects that result before confirming capability. Reference editing has a separate test; generation-only connections can generate new sheets but cannot iterate. No automatic fallback, tool installation, credential changes or account changes occur.
+Act starts a terminal executable as a background subprocess, waits for completion, validates its raster output and imports it into the character library. Codex, Claude Code, Grok Build and Cursor Agent have distinct adapters. Installed agents appear immediately in the generation picker. Generate and Iterate submit the actual character prompt after payload approval, without sample images or capability tests. Unsupported image tools fail visibly on the actual request. No automatic fallback, tool installation, credential changes or account changes occur.
 
 Iteration sends the active sheet plus the current edited prompt. Each success creates a new version and selects it. Previous images, prompts, agents and reference-version links remain available. Failure and cancellation preserve existing details, images and the current prompt. Cancellation stops the subprocess group. A local deadline bounds MLX to 180 seconds and external generation to 600 seconds.
 
@@ -29,7 +29,7 @@ Iteration sends the active sheet plus the current edited prompt. Each success cr
 - [x] Missing or edited names detach rather than silently attaching to another occurrence. Reopened libraries with changed screenplay fingerprints require relinking.
 - [x] MLX runs with an existing local model, offline environment switches and validated evidence JSON. No cloud fallback occurs.
 - [x] Existing editable prompts survive extraction, paragraph edits and failures.
-- [x] Generation connections remain hidden until a real raster test succeeds and the user confirms its content. Reference editing is independently gated.
+- [x] Installed agents are immediately selectable for generation and reference editing, without preliminary capability tests.
 - [x] Images have bounded size/dimensions and decode as PNG, JPEG or WebP. SVG, old reference copies, arbitrary external paths and malformed output are rejected.
 - [x] Libraries persist beside the screenplay and protect against external manifest changes. Save As preserves the original folder.
 - [ ] All four installed agent accounts have passed actual generation and reference-edit tests. These tests can incur charges and require explicit payload approval in the app.
@@ -45,7 +45,9 @@ MLX uses a separately installed `mlx_lm.generate` executable and an existing mod
 
 External prompts are capped at 32,000 UTF-8 bytes. Each invocation gets a fresh temporary working directory, explicit argv and stdin, with no shell interpolation. Cursor uses `cursor-agent`, never the ambiguous `agent` alias. Grok exposes only the requested image tool, denies MCP and disables subagents. Its approval flag is limited to that restricted tool set after Act's explicit request approval. Other adapters preserve agent permission policies; missing tool permissions cause a visible failure instead of bypassing them.
 
-Generation capability is recorded against the selected executable path, resolved path, modification date and size. An executable update requires verification again. Account/tool changes can still invalidate that record; a subsequent failure preserves work and requires correcting the agent configuration. Capability tests establish actual returned-image behaviour, not a general claim about a vendor or subscription.
+Image agents are resolved automatically by command name from absolute PATH entries and standard installation directories. The tools dialog has no executable picker. Requests resolve the current command automatically. Every request retains its fresh temporary working directory and explicit argv/stdin.
+
+Command availability does not prove image-tool support. The actual character request establishes whether the configured account and image tools can generate or edit an image. Failure preserves existing versions and reports the agent error. Legacy verification records no longer gate generation or editing.
 
 External subprocesses start with an empty signal mask rather than inheriting blocked signals from Swift concurrency workers. Codex may report built-in image-tool output beneath `CODEX_HOME/generated_images/<thread UUID>` instead of copying it into the temporary workspace. Act accepts only reported files under the thread started by the current invocation, with the same freshness, raster, size and reference-copy checks. Other threads and symlinks escaping that directory remain rejected.
 

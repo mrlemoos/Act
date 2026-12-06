@@ -8,8 +8,15 @@ public enum CharacterImageAgent: String, CaseIterable, Codable, Identifiable, Se
     public var title: String { rawValue == "codex" ? "Codex" : rawValue.capitalized }
     public var executableName: String { self == .cursor ? "cursor-agent" : rawValue }
     public var discoveredExecutable: URL? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let directories = ["\(home)/.local/bin", "\(home)/.grok/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+        resolveExecutable()
+    }
+
+    public func resolveExecutable(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                  homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
+        let home = homeDirectory.path
+        // Ignore relative PATH entries so a request directory cannot supply an agent command.
+        let path = (environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+        let directories = path + ["\(home)/.local/bin", "\(home)/.grok/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         return directories.map { URL(fileURLWithPath: $0).appendingPathComponent(executableName) }
             .first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
@@ -50,8 +57,8 @@ public struct ImageAgentConnection: Codable, Equatable, Sendable {
         FileManager.default.isExecutableFile(atPath: executablePath)
         && executableFingerprint == Self.fingerprint(URL(fileURLWithPath: executablePath))
     }
-    public var canGenerate: Bool { generationVerified && isCurrent }
-    public var canEdit: Bool { canGenerate && editingVerified }
+    public var canGenerate: Bool { isCurrent }
+    public var canEdit: Bool { isCurrent }
     public static func fingerprint(_ url: URL) -> String {
         let resolved = url.resolvingSymlinksInPath()
         let values = try? resolved.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])

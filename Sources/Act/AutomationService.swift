@@ -633,7 +633,7 @@ final class AutomationService: ObservableObject {
         }
         let doc = try target(r)
         if r.operation == "images.agents" {
-            return .array(doc.characterWorkspace.connections.map { .object(["agent": .string($0.agent.rawValue), "canGenerate": .bool($0.canGenerate), "canEdit": .bool($0.canEdit), "isCurrent": .bool($0.isCurrent)]) })
+            return .array(doc.characterWorkspace.availableAgents.map { .object(["agent": .string($0.agent.rawValue), "canGenerate": .bool($0.canGenerate), "canEdit": .bool($0.canEdit), "isCurrent": .bool($0.isCurrent)]) })
         }
         if r.operation == "images.list" { return .object(["versions": try .encoded(versions(doc)), "document": info(doc)]) }
         _ = try target(r, mutation: true)
@@ -690,7 +690,7 @@ final class AutomationService: ObservableObject {
             guard state.jobs[index].state == "prepared" else { throw AutomationFailure("invalid_job_state", "Only a prepared request can be submitted.") }
             let agent = try required("agent", p)
             guard let connection = doc.characterWorkspace.availableAgents.first(where: { $0.agent.rawValue == agent }),
-                  state.jobs[index].references.isEmpty || connection.canEdit else { throw AutomationFailure("capability_required", "Verify this agent's generation and required reference-edit capability in Act first.") }
+                  state.jobs[index].references.isEmpty || connection.canEdit else { throw AutomationFailure("capability_required", "Install and sign in to this agent in your terminal, then retry.") }
             state.jobs[index].agent = agent; state.jobs[index].state = "approval_required"
             try persist()
             if NSApp.delegate is ActApplicationDelegate { showNextApprovalPopup() }
@@ -754,7 +754,7 @@ final class AutomationService: ObservableObject {
             guard let doc = documents.first(where: { $0.fileURL?.path == job.documentPath }) else { throw AutomationFailure("unknown_document", "Open the request's screenplay before approving it.") }
             _ = try managed(URL(fileURLWithPath: job.documentPath))
             guard try imageFingerprint(doc, kind: job.targetKind, id: job.targetID, references: job.references) == job.inputFingerprint else { throw AutomationFailure("stale_result", "Inputs changed. Prepare a fresh request for approval.") }
-            guard let connection = doc.characterWorkspace.availableAgents.first(where: { $0.agent.rawValue == job.agent }), job.references.isEmpty || connection.canEdit else { throw AutomationFailure("capability_required", "Agent capability changed. Verify it in Character Tools.") }
+            guard let connection = doc.characterWorkspace.availableAgents.first(where: { $0.agent.rawValue == job.agent }), job.references.isEmpty || connection.canEdit else { throw AutomationFailure("capability_required", "Agent command is unavailable. Install and sign in to the agent in your terminal, then retry.") }
             let reference = try compositeReferences(job.references)
             state.jobs[i].state = "running"
             do { try persist() }

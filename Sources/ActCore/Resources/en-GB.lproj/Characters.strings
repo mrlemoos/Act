@@ -127,3 +127,9 @@
 "Physical appearance" = "Physical appearance";
 "This occurrence is already marked." = "This occurrence is already marked.";
 "The character library exceeds its 16 MB metadata limit. Save a separate screenplay copy before adding more history." = "The character library exceeds its 16 MB metadata limit. Save a separate screenplay copy before adding more history.";
+
+"Install and sign in to %@ in your terminal, then retry." = "Install and sign in to %@ in your terminal, then retry.";
+
+"Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Installed image agents are available immediately. Choose an agent and generate from the character prompt.";
+"Installed" = "Installed";
+"Not installed" = "Not installed";
