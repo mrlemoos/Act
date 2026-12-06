@@ -161,6 +161,16 @@ final class CharacterSheetTests: XCTestCase {
         XCTAssertEqual(image.data, try Data(contentsOf: pngFile))
     }
 
+    func testBackgroundCommandStartsAgentWithUnblockedSignals() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = try await BackgroundCommand().run(executable: URL(fileURLWithPath: "/usr/bin/python3"),
+            arguments: ["-c", "import signal; print(','.join(str(int(s)) for s in sorted(signal.pthread_sigmask(signal.SIG_BLOCK, []))))"],
+            directory: directory, timeout: 10)
+        XCTAssertEqual(output.trimmingCharacters(in: .whitespacesAndNewlines), "",
+                       "Agents must not inherit the Swift concurrency worker's blocked signals.")
+    }
+
     func testMLXCommandUsesOfflineFlagsAndActualStdinParagraph() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -37,7 +37,12 @@ public final class BackgroundCommand: @unchecked Sendable {
         posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, inputURL.path, O_RDONLY, 0)
         posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, out.path, O_CREAT | O_WRONLY | O_TRUNC, 0o600)
         posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, err.path, O_CREAT | O_WRONLY | O_TRUNC, 0o600)
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+        // Swift concurrency workers block signals. External tools need an empty
+        // mask so their own runtimes can receive signals such as SIGCHLD.
+        var signalMask = sigset_t()
+        sigemptyset(&signalMask)
+        posix_spawnattr_setsigmask(&attributes, &signalMask)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK))
         posix_spawnattr_setpgroup(&attributes, 0)
         let args = ([executable.path] + arguments).map { strdup($0) } + [nil]
         var env = ProcessInfo.processInfo.environment
