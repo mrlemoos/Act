@@ -18,6 +18,8 @@ Startup checker flags metadata inconsistencies and lifecycle review candidates. 
 
 ## Active work
 
+- [Scene numbering](scene-numbering.md), editable insertion labels and portable identities with planning-link preservation.
+
 - [Overhead blocking plans](overhead-blocking-plans.md), implemented with local spatial review and reference-image limitations recorded in validation.
 
 - [Screenplay autocomplete](autocomplete.md)

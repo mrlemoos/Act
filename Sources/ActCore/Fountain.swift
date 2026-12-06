@@ -28,6 +28,9 @@ public struct FountainScene: Identifiable, Equatable, Sendable {
     /// Complete raw scene source, including its heading and line terminators.
     public let text: String
     public let range: NSRange
+    public var number: String? = nil
+
+    public var numberedHeading: String { number.map { "\($0)  \(heading)" } ?? heading }
 }
 
 public struct FountainScreenplay: Equatable, Sendable {
@@ -106,14 +109,15 @@ public enum FountainParser {
         var occurrences: [String: Int] = [:]
         let scenes = headings.enumerated().map { index, element in
             let heading = displayText(element)
+            let number = sceneNumber((element.presentationText ?? element.text).trimmingCharacters(in: .whitespaces))
             let normalised = heading.uppercased().trimmingCharacters(in: .whitespaces)
-            let identity = sceneNumber(heading).map { "number:\($0)" } ?? "heading:\(normalised)"
+            let identity = number.map { "number:\($0)" } ?? "heading:\(normalised)"
             let occurrence = occurrences[identity, default: 0]
             occurrences[identity] = occurrence + 1
             let key = "\(identity):\(occurrence)"
             let end = index + 1 < headings.count ? headings[index + 1].range.location : ns.length
             let range = NSRange(location: element.range.location, length: end - element.range.location)
-            return FountainScene(id: stableHash(key), heading: heading, text: ns.substring(with: range), range: range)
+            return FountainScene(id: stableHash(key), heading: heading, text: ns.substring(with: range), range: range, number: number)
         }
         return FountainScreenplay(source: source, elements: elements, scenes: scenes)
     }
@@ -126,6 +130,9 @@ public enum FountainParser {
         switch element.kind {
         case .sceneHeading:
             if text.hasPrefix(".") { text.removeFirst() }
+            if let suffix = trailingSceneNumberSuffix(in: text) {
+                text = String(text.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+            }
         case .character:
             if text.hasPrefix("@") { text.removeFirst() }
             if text.hasSuffix("^") { text.removeLast() }

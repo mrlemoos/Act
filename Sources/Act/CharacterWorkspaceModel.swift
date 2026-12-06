@@ -58,6 +58,8 @@ final class CharacterWorkspaceModel: ObservableObject {
         return screenplay
     }
 
+    func useScreenplay(_ screenplay: FountainScreenplay) { cachedScreenplay = screenplay }
+
     func prepare(screenplayURL: URL?, source: String) {
         guard let screenplayURL else { self.source = source; return }
         let newDirectory = CharacterLibraryStore.directory(for: screenplayURL)

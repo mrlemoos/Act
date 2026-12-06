@@ -111,6 +111,18 @@ final class ProjectBoardDocument: NSDocument, ObservableObject {
                 draftID: draft.id, anchor: SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)))
         }
     }
+
+    func sceneContext(for card: BoardCard) throws -> (screenplay: FountainScreenplay, identities: SceneIdentityDocument?) {
+        let reference = card.kind == .shots ? board.cards.first(where: { $0.id == card.draftID }) : card
+        guard let reference, let url = board.resolvedURL(for: reference) else { throw CocoaError(.fileNoSuchFile) }
+        if let open = NSDocumentController.shared.document(for: url) as? FountainDocument { return (open.screenplay, open.sceneIdentities) }
+        let source = try self.source(for: card)
+        let sidecar = SceneIdentityDocument.url(for: url)
+        guard FileManager.default.fileExists(atPath: sidecar.path) else { return (FountainParser.parse(source), nil) }
+        var identities = try SceneIdentityDocument.decode(Data(contentsOf: sidecar))
+        let screenplay = identities.resolve(FountainParser.parse(source))
+        return (screenplay, identities)
+    }
     func addAsset(_ kind: BoardCard.Kind, draft: BoardCard) {
         var path: String?
         if kind == .shots {
@@ -147,7 +159,7 @@ final class ProjectBoardDocument: NSDocument, ObservableObject {
             case .screenplay: .screenplay
             }
             if card.kind == .scene {
-                guard let sceneID = self.board.linkedSceneSelection(for: card, source: draft.source) else {
+                guard let sceneID = self.board.linkedSceneSelection(for: card, source: draft.source, screenplay: draft.screenplay, identities: draft.sceneIdentities) else {
                     self.failure = L10n.string("Scene needs review. Opened draft without selecting a different scene.", table: "Board")
                     return
                 }

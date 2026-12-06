@@ -16,6 +16,7 @@ struct WorkspaceView: View {
     @State private var selectionRequest = UUID()
     @State private var showOutline = false
     @State private var errorMessage: String?
+    @State private var showsSceneNumbers = false
 
     init(document: FountainDocument, initiallyShowsOutline: Bool = false, preferences: WritingPreferences = .shared, initialWorkspace: WorkspaceSection = .screenplay) {
         self.document = document
@@ -51,6 +52,10 @@ struct WorkspaceView: View {
                     Button(automationText("Automation…")) { AutomationService.shared.showWindow() }
                     Toggle(L10n.string("Scene outline", table: "Writing"), isOn: $showOutline)
                     if workspace == .screenplay {
+                        Button("Scene numbers…") { showsSceneNumbers = true }
+                        Button("Number scenes") {
+                            do { try document.numberScenes() } catch { document.sceneNumberingError = error.localizedDescription }
+                        }
                         Toggle(L10n.string("Fountain source", table: "Writing"), isOn: $sourceMode)
                             .keyboardShortcut("m", modifiers: [.command, .shift])
                         Divider()
@@ -120,6 +125,10 @@ struct WorkspaceView: View {
         .alert(L10n.string("Unable to export PDF", table: "Writing"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(L10n.string("OK", table: "Writing")) { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
+        .sheet(isPresented: $showsSceneNumbers) { SceneNumbersView(document: document) }
+        .alert("Scene numbering", isPresented: Binding(get: { document.sceneNumberingError != nil }, set: { if !$0 { document.sceneNumberingError = nil } })) {
+            Button("OK") { document.sceneNumberingError = nil }
+        } message: { Text(document.sceneNumberingError ?? "") }
     }
 
     private var outline: some View {

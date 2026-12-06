@@ -41,6 +41,7 @@ struct ScreenplayEditor: NSViewRepresentable {
         let text = ScreenplayTextView(frame: .zero)
         characters.prepare(screenplayURL: document.fileURL, source: document.source)
         text.screenplayDocument = document
+        text.showsSceneNumbers = !sourceMode
         document.screenplayEditorView = text
         text.isRichText = false
         text.allowsUndo = false
@@ -81,6 +82,7 @@ struct ScreenplayEditor: NSViewRepresentable {
         coordinator.isUpdatingView = true
         defer { coordinator.isUpdatingView = false }
         guard let text = coordinator.textView else { return }
+        (text as? ScreenplayTextView)?.showsSceneNumbers = !sourceMode
         (scroll as? ScreenplayScrollView)?.setZoom(zoom.scale)
         var sourceChanged = false
         if !text.string.isLiterallyEqual(to: document.source) {
@@ -472,6 +474,10 @@ struct ScreenplayEditor: NSViewRepresentable {
             if presentation.faded {
                 fadeMarkers(in: element, hasEmphasis: hasEmphasis, source: source, storage: storage)
             }
+            if element.kind == .sceneHeading, let local = SceneNumbering.numberRange(in: element.text) {
+                let range = NSRange(location: element.range.location + local.location, length: local.length)
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: range)
+            }
         }
 
         private func lineStart(in textView: NSTextView) -> Int {
@@ -666,16 +672,50 @@ final class ScreenplayTextView: NSTextView {
     }
 
     weak var screenplayDocument: FountainDocument?
+    var showsSceneNumbers = true
+    private var sceneNumberButtons: [String: NSButton] = [:]
     private var reviewButtons: [UUID: NSButton] = [:]
     private(set) var reviewPopover: NSPopover?
 
     override func accessibilityChildren() -> [Any]? {
         (super.accessibilityChildren() ?? []) + reviewButtons.values.sorted { $0.frame.minY < $1.frame.minY }
+            + sceneNumberButtons.values.sorted { $0.frame.minY < $1.frame.minY }
     }
 
     override func layout() {
         super.layout()
         updateReviewButtons()
+        updateSceneNumberButtons()
+    }
+
+    private func updateSceneNumberButtons() {
+        guard let layoutManager, let document = screenplayDocument else { return }
+        let scenes = showsSceneNumbers ? document.screenplay.scenes.filter { $0.number != nil } : []
+        let active = Set(scenes.map(\.id))
+        for id in Array(sceneNumberButtons.keys) where !active.contains(id) { sceneNumberButtons.removeValue(forKey: id)?.removeFromSuperview() }
+        for scene in scenes {
+            guard scene.range.location < (string as NSString).length else { continue }
+            let glyph = layoutManager.glyphIndexForCharacter(at: scene.range.location)
+            guard glyph < layoutManager.numberOfGlyphs else { continue }
+            let rect = layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+            let button: NSButton
+            if let existing = sceneNumberButtons[scene.id] { button = existing }
+            else {
+                button = NSButton(title: "", target: self, action: #selector(editSceneNumber(_:)))
+                button.isBordered = false; button.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+                button.identifier = NSUserInterfaceItemIdentifier(scene.id)
+                addSubview(button); sceneNumberButtons[scene.id] = button
+            }
+            button.title = scene.number ?? ""
+            button.setAccessibilityLabel("Edit scene number \(scene.number ?? "") for \(scene.heading)")
+            button.toolTip = "Edit scene number"
+            let width = max(44, (button.title as NSString).size(withAttributes: [.font: button.font!]).width + 12)
+            button.frame = NSRect(x: max(0, textContainerOrigin.x - width - 38), y: rect.minY + textContainerOrigin.y, width: width, height: max(20, rect.height))
+        }
+    }
+
+    @objc private func editSceneNumber(_ sender: NSButton) {
+        if let id = sender.identifier?.rawValue { screenplayDocument?.editSceneNumber(id: id) }
     }
 
     private func updateReviewButtons() {
@@ -860,6 +900,7 @@ final class ScreenplayTextView: NSTextView {
         }
         guard let layoutManager, let textContainer else { return }
         updateReviewButtons()
+        updateSceneNumberButtons()
         if let document = screenplayDocument {
             for change in document.aiReview.changes where !change.dismissed && !change.conflicted && !change.reverted {
                 let length = (string as NSString).length

@@ -9,6 +9,35 @@ import Testing
 struct AutomationTests {
     private let source = "INT. ROOM - DAY #1#\r\n\r\nÉva holds a red book.\r\n\r\nShe waits.\r\n\r\nEXT. STREET - NIGHT #2#\r\n\r\nRain falls.\r\n"
 
+    @Test func numberingCommandsKeepStableAnchorsAndImportIdentitySidecar() throws {
+        let unnumbered = source.replacingOccurrences(of: " #1#", with: "").replacingOccurrences(of: " #2#", with: "")
+        let f = try Fixture(source: unnumbered); defer { f.document.updateChangeCount(.changeCleared); f.close() }
+        let doc = f.document
+        let originalIDs = doc.screenplay.scenes.map(\.id)
+        #expect(try f.service.perform(request("scenes.number", doc))["ok"].bool == true)
+        #expect(doc.screenplay.scenes.map(\.id) == originalIDs)
+        #expect(try f.service.perform(request("scenes.edit-number", doc, ["sceneID": .string(originalIDs[0]), "number": .string("12a")]))["ok"].bool == true)
+        #expect(doc.screenplay.scenes.first?.number == "12A")
+        let beforeUnconfirmed = doc.source
+        #expect(try f.service.perform(request("scenes.renumber", doc))["ok"].bool == false)
+        #expect(doc.source == beforeUnconfirmed)
+        #expect(try f.service.perform(request("scenes.renumber", doc, ["confirm": .bool(true)]))["ok"].bool == true)
+        #expect(doc.screenplay.scenes.map(\.number) == ["1", "2"])
+        #expect(try apply(f, edits: [edit("replace", originalIDs[0], "red book", text: "blue notebook")])["ok"].bool == true)
+        #expect(try f.service.perform(request("documents.save", doc))["ok"].bool == true)
+        let originalURL = try #require(doc.fileURL)
+        let imported = try f.service.perform(request("projects.import", doc, ["name": .string("Numbered copy"), "path": .string(originalURL.path)]))
+        #expect(imported["ok"].bool == true)
+        let projectPath = try #require(imported["result"]["path"].string)
+        let importedURL = URL(fileURLWithPath: projectPath).appendingPathComponent(originalURL.lastPathComponent)
+        let identities = try SceneIdentityDocument.decode(Data(contentsOf: SceneIdentityDocument.url(for: importedURL)))
+        #expect(identities.activeIDs == originalIDs)
+        let opened = try f.service.perform(request("documents.open", doc, ["path": .string(importedURL.path)]))
+        #expect(opened["ok"].bool == true)
+        let copy = try #require(f.controller.documents.compactMap { $0 as? FountainDocument }.first { $0.fileURL == importedURL })
+        #expect(copy.screenplay.scenes.map(\.id) == originalIDs)
+    }
+
     @MainActor private final class Fixture {
         let directory: URL
         let controller: ActDocumentController
@@ -215,6 +244,13 @@ struct AutomationTests {
         #expect(try f.service.perform(request("images.list", doc))["result"]["versions"].array![0]["active"].bool == true)
         let denied = try f.service.perform(request("images.submit", doc, ["jobID": .string(jobID), "agent": .string("codex")]))
         #expect(denied["ok"].bool == false)
+        let selectedVersions = try f.service.perform(request("images.list", doc))["result"]["versions"]
+        let originalSceneID = doc.screenplay.scenes[0].id
+        #expect(try f.service.perform(request("scenes.edit-number", doc, ["sceneID": .string(originalSceneID), "number": .string("12A")]))["ok"].bool == true)
+        #expect(doc.shotWorkspace.list.shots[0].id.uuidString == shotID)
+        #expect(doc.shotWorkspace.list.shots[0].sceneID == originalSceneID)
+        #expect(try f.service.perform(request("images.list", doc))["result"]["versions"] == selectedVersions)
+        #expect(try f.service.perform(request("documents.save", doc))["ok"].bool == true)
         let originalProject = doc.fileURL!.deletingLastPathComponent(), relocated = f.service.root.appendingPathComponent("Relocated")
         try FileManager.default.moveItem(at: originalProject, to: relocated)
         defer { try? FileManager.default.moveItem(at: relocated, to: originalProject) }
@@ -304,7 +340,7 @@ struct AutomationTests {
         view.layoutSubtreeIfNeeded(); TestEditorHost.pump()
         let text = try #require(TestEditorHost.findText(in: view) as? ScreenplayTextView)
         text.layoutSubtreeIfNeeded()
-        let buttons = text.subviews.compactMap { $0 as? NSButton }
+        let buttons = text.subviews.compactMap { $0 as? NSButton }.filter { $0.toolTip == automationText("AI changes") }
         #expect(Set(buttons.map(\.title)) == Set(["+", "−"]))
         let caret = text.selectedRange()
         let origin = text.enclosingScrollView?.contentView.bounds.origin

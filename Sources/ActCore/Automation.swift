@@ -127,10 +127,10 @@ public enum AutomationEditing {
         return hit
     }
 
-    public static func preview(source: String, revision: String, edits: [AutomationEdit]) throws -> AutomationPreview {
+    public static func preview(source: String, revision: String, edits: [AutomationEdit], screenplay resolved: FountainScreenplay? = nil) throws -> AutomationPreview {
         guard !edits.isEmpty, edits.count <= 500 else { throw AutomationFailure("invalid_parameters", "Supply 1–500 edits.") }
         let batch = UUID().uuidString
-        let screenplay = FountainParser.parse(source)
+        let screenplay = resolved ?? FountainParser.parse(source)
         var changes: [AutomationChange] = []
         func point(_ range: NSRange, _ side: String?) throws -> Int {
             guard side == "before" || side == "after" else { throw AutomationFailure("invalid_parameters", "Insertion side must be before or after.") }

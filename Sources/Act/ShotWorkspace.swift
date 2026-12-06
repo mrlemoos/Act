@@ -29,6 +29,7 @@ final class ShotWorkspaceModel: ObservableObject {
     private var recoveryIdentity: String?
     private var screenplayFingerprint = ""
     var automationRecoveryDirectory: URL?
+    var reconcileIdentities: ((ShotListDocument) -> ShotListDocument)?
     private var recoveryStore: ShotRecoveryStore {
         let isolated = ProcessInfo.processInfo.environment["ACT_AUTOMATION_DIRECTORY"].map { URL(fileURLWithPath: $0).appendingPathComponent("ShotRecovery") }
         return ShotRecoveryStore(directory: automationRecoveryDirectory ?? isolated ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Act/ShotRecovery", isDirectory: true))
@@ -66,6 +67,8 @@ final class ShotWorkspaceModel: ObservableObject {
         } else {
             list = ShotListDocument(title: "\(name ?? "Untitled") shots", screenplayName: name, source: source)
         }
+        let reconciled = reconcileIdentities?(list) ?? list
+        if reconciled != list { list = reconciled; isDirty = true }
     }
 
     func updateScreenplaySource(_ source: String) {
@@ -128,6 +131,7 @@ final class ShotWorkspaceModel: ObservableObject {
             fileURL = url
             baseline = data
             isDirty = false
+            if let reconciled = reconcileIdentities?(list), reconciled != list { list = reconciled }
             status = L10n.format("Opened %@", url.lastPathComponent, table: "Shots")
             persistRecovery()
         } catch { self.error = error.localizedDescription }
@@ -143,6 +147,7 @@ final class ShotWorkspaceModel: ObservableObject {
         list = loaded
         restoring = false
         fileURL = url; baseline = data; isDirty = false
+        if let reconciled = reconcileIdentities?(list), reconciled != list { list = reconciled }
         status = L10n.format("Opened %@", url.lastPathComponent, table: "Shots")
         persistRecovery()
     }
@@ -282,7 +287,7 @@ struct ShotWorkspace: View {
             HStack(spacing: 14) {
                 Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
                     Text(L10n.string("Scene", table: "Shots")).tag("")
-                    ForEach(scenes, id: \.id) { scene in Text(scene.heading).tag(scene.id) }
+                    ForEach(scenes, id: \.id) { scene in Text(scene.numberedHeading).tag(scene.id) }
                 }.labelsHidden().frame(maxWidth: 420)
                 if model.isDirty {
                     Circle().fill(.secondary).frame(width: 5, height: 5)

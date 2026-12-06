@@ -228,7 +228,7 @@ final class AutomationService: ObservableObject {
             document.aiReviewRecoveryDirectory = directory.appendingPathComponent("UnsavedReviews")
             if let url = document.fileURL {
                 _ = try managed(url)
-                for suffix in ["shots.json", "characters", "ai-review.json", "storyboards"] {
+                for suffix in ["shots.json", "characters", "ai-review.json", "storyboards", "scenes.json"] {
                     _ = try managed(url.deletingPathExtension().appendingPathExtension(suffix))
                 }
             }
@@ -286,7 +286,7 @@ final class AutomationService: ObservableObject {
                 try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
                 do {
                     try FileManager.default.copyItem(at: source, to: staging.appendingPathComponent(source.lastPathComponent))
-                    for suffix in ["shots.json", "characters", "ai-review.json", "storyboards"] {
+                    for suffix in ["shots.json", "characters", "ai-review.json", "storyboards", "scenes.json"] {
                         let asset = source.deletingPathExtension().appendingPathExtension(suffix)
                         if FileManager.default.fileExists(atPath: asset.path) {
                             try rejectSymlinks(asset)
@@ -310,7 +310,7 @@ final class AutomationService: ObservableObject {
             let destination = try child(p["name"]?.string ?? source.lastPathComponent, in: project)
             guard destination.pathExtension.lowercased() == "fountain" else { throw AutomationFailure("invalid_parameters", "Destination name must end in .fountain.") }
             var items = [(source, destination)]
-            for suffix in ["shots.json", "characters", "ai-review.json", "storyboards"] {
+            for suffix in ["shots.json", "characters", "ai-review.json", "storyboards", "scenes.json"] {
                 let linked = source.deletingPathExtension().appendingPathExtension(suffix)
                 if FileManager.default.fileExists(atPath: linked.path) {
                     try rejectSymlinks(linked)
@@ -367,9 +367,18 @@ final class AutomationService: ObservableObject {
                 doc.updateChangeCount(.changeCleared)
             } catch { throw AutomationFailure("save_conflict", error.localizedDescription) }
             return info(doc)
+        case "scenes.number", "scenes.edit-number", "scenes.renumber", "scenes.relink":
+            let doc = try target(r, mutation: true)
+            switch r.operation {
+            case "scenes.number": try doc.numberScenes()
+            case "scenes.edit-number": try doc.setSceneNumber(id: required("sceneID", p), number: required("number", p))
+            case "scenes.relink": try doc.relinkScene(id: required("missingID", p), to: required("sceneID", p))
+            default: try doc.numberScenes(renumber: true)
+            }
+            return info(doc)
         case "source.read":
             let doc = try target(r)
-            let scenes: [AutomationValue] = doc.screenplay.scenes.map { .object(["id": .string($0.id), "heading": .string($0.heading), "text": .string($0.text), "location": .number(Double($0.range.location)), "length": .number(Double($0.range.length))]) }
+            let scenes: [AutomationValue] = doc.screenplay.scenes.map { .object(["id": .string($0.id), "heading": .string($0.heading), "number": $0.number.map(AutomationValue.string) ?? .null, "text": .string($0.text), "location": .number(Double($0.range.location)), "length": .number(Double($0.range.length))]) }
             var value = info(doc).object!
             if let id = p["sceneID"]?.string, id != "$document" {
                 guard let scene = scenes.first(where: { $0["id"].string == id }) else { throw AutomationFailure("missing_anchor", "Scene not found.") }
@@ -379,7 +388,7 @@ final class AutomationService: ObservableObject {
         case "edits.preview":
             let doc = try target(r, mutation: true)
             let edits = try (p["edits"] ?? .null).decoded([AutomationEdit].self)
-            let preview = try AutomationEditing.preview(source: doc.source, revision: doc.automationRevision, edits: edits)
+            let preview = try AutomationEditing.preview(source: doc.source, revision: doc.automationRevision, edits: edits, screenplay: doc.screenplay)
             if previews.count >= 256 { throw AutomationFailure("busy", "Too many pending previews. Apply or discard previews before creating more.") }
             previews[preview.id] = (doc.automationID, preview)
             var result = try AutomationValue.encoded(preview).object!

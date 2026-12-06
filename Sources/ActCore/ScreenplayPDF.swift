@@ -257,8 +257,13 @@ public enum ScreenplayPDF {
                 if let following, following.kind != .pageBreak { reserve += following.kind == .parenthetical ? 3 : 2 }
             }
             if y + CGFloat(min(reserve, 6) - 1) * lineHeight > bottom, !lines.isEmpty { finishPage() }
-            for text in wrappedLines {
+            for (wrappedIndex, text) in wrappedLines.enumerated() {
                 if y > bottom { finishPage() }
+                if wrappedIndex == 0, element.kind == .sceneHeading,
+                   let number = screenplay.scenes.first(where: { $0.range.location == element.range.location })?.number {
+                    lines.append(ScreenplayPDFLine(text: number, x: 90 - textWidth(number, bold: bold, settings: settings), baseline: y, bold: bold))
+                    lines.append(ScreenplayPDFLine(text: number, x: right + 12, baseline: y, bold: bold))
+                }
                 let lineX: CGFloat
                 if element.kind == .transition {
                     lineX = max(108, right - textWidth(text, bold: bold, settings: settings))

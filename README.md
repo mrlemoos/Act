@@ -59,6 +59,12 @@ Typed straight apostrophes automatically become right curly apostrophes. Loaded 
 
 Return inserts two line breaks between screenplay blocks. Character cues, dialogue and parentheticals use one. Press Return twice to leave a dialogue block. Existing LF, CRLF or CR line endings are preserved, and each Return remains one undo step.
 
+## Scene numbers
+
+In the screenplay's **View and export** menu, choose **Number scenes** to number headings, or **Scene numbers…** to review labels and explicitly renumber the draft. Click a number beside its heading to edit it, including letter suffixes such as `12A`.
+
+Existing numbers stay fixed when scenes move or disappear. Once numbering is enabled, new scenes receive insertion labels. Numbers appear in both PDF margins and remain portable Fountain suffixes such as `#12A#`. Keep the companion `.scenes.json` file with the screenplay to preserve scene identities and planning links. Each numbering action supports Undo. See [scene numbering](docs/specs/scene-numbering.md) for recovery and validation details.
+
 ## Writing settings
 
 Open the right settings sidebar with Act > Settings, Command-comma or the toolbar menu. Live examples show each style change alongside the screenplay. Close the sidebar with its upper-right control. Choose an installed font and point size, one or two blank lines before scene headings, bold or regular scene headings, and automatic dialogue CONT'D. Preferences apply across windows and PDF export and survive app restarts. Defaults are Courier 12 pt, two blank lines, bold headings and continuations on. The editor uses a readable zoom relative to print size.

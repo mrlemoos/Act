@@ -19,8 +19,16 @@ final class FountainDocument: NSDocument, ObservableObject {
     @Published var automationSelectionRequest = UUID()
     private var reviewURL: URL?
     private var reviewLoadFailed = false
-    private var applyingAutomation = false
-    private var suppressSourceUndo = false
+    var applyingAutomation = false
+    var suppressSourceUndo = false
+    var sceneIdentities = SceneIdentityDocument()
+    var identityScreenplay: FountainScreenplay?
+    @Published var sceneNumberingError: String?
+    var sceneIdentityURL: URL?
+    var sceneIdentityBaseline: Data?
+    var sceneIdentityLoadFailed = false
+    var applyingSceneNumbers = false
+    var sceneNumberingNeedsCompletion = false
     private var reviewEpoch = UUID()
     private var pendingReviewSave: Task<Void, Never>?
     var aiReviewRecoveryDirectory: URL?
@@ -46,6 +54,7 @@ final class FountainDocument: NSDocument, ObservableObject {
         didSet {
             MainActor.assumeIsolated {
                 if let fileURL {
+                    prepareSceneIdentities(at: fileURL)
                     shotWorkspace.relocateRecovery(identity: fileURL.path)
                     characterWorkspace.prepare(screenplayURL: fileURL, source: source)
                     loadAIReview(at: fileURL)
@@ -65,6 +74,7 @@ final class FountainDocument: NSDocument, ObservableObject {
         hasUndoManager = true
         // Explicit groups keep separate IPC transactions independent of run-loop timing.
         undoManager?.groupsByEvent = false
+        configureSceneIdentityReconciliation()
     }
 
     func ensureProjectBoard() {
@@ -88,13 +98,21 @@ final class FountainDocument: NSDocument, ObservableObject {
         if requestedWorkspace == .board { requestedWorkspace = .screenplay }
     }
 
-    var screenplay: FountainScreenplay { characterWorkspace.parsedScreenplay(for: source) }
+    var screenplay: FountainScreenplay {
+        if let identityScreenplay, identityScreenplay.source.isLiterallyEqual(to: source) { return identityScreenplay }
+        let parsed = characterWorkspace.parsedScreenplay(for: source)
+        let resolved = sceneIdentities.resolve(parsed, previous: identityScreenplay)
+        identityScreenplay = resolved
+        characterWorkspace.useScreenplay(resolved)
+        return resolved
+    }
 
     var workspaceUndoManager: UndoManager? {
         requestedWorkspace == .board ? projectBoard?.undoManager : undoManager
     }
 
     func refreshOutline() {
+        completeSceneNumbers()
         let entries = FountainOutline.entries(in: screenplay)
         if entries != outline { outline = entries }
     }
@@ -112,6 +130,7 @@ final class FountainDocument: NSDocument, ObservableObject {
             undoManager?.setActionName(L10n.string("Writing", table: "Writing"))
         }
         source = newSource
+        if !applyingSceneNumbers { sceneNumberingNeedsCompletion = true }
         automationRevision = UUID().uuidString
         if !applyingAutomation && !aiReview.changes.isEmpty {
             aiReview.reconcile(from: previous, to: newSource)
@@ -209,6 +228,12 @@ final class FountainDocument: NSDocument, ObservableObject {
         try MainActor.assumeIsolated {
             textFile = try DocumentText(data: data)
             source = textFile.source
+            if let fileURL { prepareSceneIdentities(at: fileURL, reload: true) }
+            else {
+                sceneIdentities = SceneIdentityDocument()
+                identityScreenplay = sceneIdentities.resolve(FountainParser.parse(source))
+                characterWorkspace.useScreenplay(identityScreenplay!)
+            }
             automationRevision = UUID().uuidString
             aiReview.verify(source: source)
             characterWorkspace.updateSource(source)
@@ -224,6 +249,7 @@ final class FountainDocument: NSDocument, ObservableObject {
 
     override func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
         try MainActor.assumeIsolated {
+            try checkSceneIdentityFile(at: url)
             if let current = fileURL, current.standardizedFileURL == url.standardizedFileURL,
                let snapshot, saveOperation != .saveAsOperation {
                 try snapshot.checkUnchanged(at: current)
@@ -231,6 +257,17 @@ final class FountainDocument: NSDocument, ObservableObject {
             try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
             if saveOperation != .autosaveElsewhereOperation {
                 snapshot = DocumentFileSnapshot(data: textFile.data)
+                do {
+                    try persistSceneIdentities(at: url)
+                    if sceneIdentities.numberingEnabled {
+                        characterWorkspace.save()
+                        if characterWorkspace.isDirty, characterWorkspace.directory != nil {
+                            throw AutomationFailure("save_conflict", characterWorkspace.error ?? "Character marks could not be saved with the numbered screenplay.")
+                        }
+                    }
+                } catch {
+                    throw AutomationFailure("partial_save", "The screenplay was saved, but its companion metadata could not be saved. Keep this window open and retry: \(error.localizedDescription)")
+                }
             }
         }
     }
@@ -343,6 +380,7 @@ final class FountainDocument: NSDocument, ObservableObject {
         aiReview.sourceFingerprint = SceneAnchor.digest(source)
         persistAIReview()
         if aiReviewError != nil { throw AutomationFailure("uncertain_outcome", "Edit applied, but history could not be saved: \(aiReviewError!)") }
+        completeSceneNumbers()
     }
 
     func clearAIReview() {

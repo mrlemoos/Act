@@ -70,9 +70,12 @@ public struct ProjectBoard: Codable, Equatable, Sendable {
         if let path = card.path { return URL(fileURLWithPath: path) }
         return cards.first(where: { $0.id == card.draftID }).flatMap { $0.path }.map { URL(fileURLWithPath: $0) }
     }
-    public func sceneState(for card: BoardCard, source: String) -> SceneLinkState {
+    public func sceneState(for card: BoardCard, source: String, screenplay: FountainScreenplay? = nil, identities: SceneIdentityDocument? = nil) -> SceneLinkState {
         guard let anchor = card.anchor,
-              let current = FountainParser.parse(source).scenes.first(where: { $0.id == anchor.id }) else { return .missing }
+              let current = (screenplay ?? FountainParser.parse(source)).scenes.first(where: { $0.id == anchor.id }) else { return .missing }
+        if let record = identities?.records.first(where: { $0.id == anchor.id }),
+           record.fingerprint == SceneAnchor.digest(SceneNumbering.canonical(current)),
+           record.numberingFingerprints.contains(anchor.fingerprint) { return .current }
         return SceneAnchor.digest(current.text) == anchor.fingerprint ? .current : .changed
     }
     public func validated() throws -> Self {
@@ -149,8 +152,8 @@ extension ProjectBoard {
             shotListURL: card.kind == .shots ? card.path.map(URL.init(fileURLWithPath:)) : nil)
     }
 
-    public func linkedSceneSelection(for card: BoardCard, source: String) -> String? {
-        guard card.kind == .scene, sceneState(for: card, source: source) == .current else { return nil }
+    public func linkedSceneSelection(for card: BoardCard, source: String, screenplay: FountainScreenplay? = nil, identities: SceneIdentityDocument? = nil) -> String? {
+        guard card.kind == .scene, sceneState(for: card, source: source, screenplay: screenplay, identities: identities) == .current else { return nil }
         return card.anchor?.id
     }
 

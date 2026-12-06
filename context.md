@@ -16,6 +16,8 @@ Link relevant [specs](docs/specs/README.md). Completed changes retain durable ra
 
 ## Screenwriting
 
+[Scene numbering](docs/specs/scene-numbering.md) adds editable Fountain numbers, insertion labels, native undo and editor/PDF margins. [ADR 0003](docs/adr/0003-scene-numbers-and-persistent-identities.md) owns portable scene identities and planning-link preservation.
+
 [Overhead blocking plans](docs/specs/overhead-blocking-plans.md) adds TypeScript-backed local generation of editable scene plans after shot lists, with review, change flags and PDF/PNG export. Reference images guide manual placement; geometry notes guide the text model. See linked validation for evidence and limits.
 
 Act is a macOS-only Swift app for editing UTF-8 Fountain and planning shots with offline Apple Silicon inference. Raw Fountain remains authoritative. Shot lists are separate versioned JSON files; generation never edits screenplay source.

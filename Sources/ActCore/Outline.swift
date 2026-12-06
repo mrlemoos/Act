@@ -34,7 +34,7 @@ public enum FountainOutline {
                 owner = entry
             case .sceneHeading:
                 guard let scene = scenes[element.range.location] else { continue }
-                let entry = FountainOutlineEntry(id: "scene:\(scene.id)", kind: .scene, text: scene.heading,
+                let entry = FountainOutlineEntry(id: "scene:\(scene.id)", kind: .scene, text: scene.numberedHeading,
                     range: element.range, depth: sections.last.map { $0.depth + 1 } ?? 0,
                     parentID: sections.last?.id, sceneID: scene.id)
                 result.append(entry)

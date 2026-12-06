@@ -34,6 +34,10 @@
           "documents.inspect",
           "documents.save",
           "source.read",
+          "scenes.number",
+          "scenes.edit-number",
+          "scenes.renumber",
+          "scenes.relink",
           "edits.preview",
           "edits.apply",
           "edits.discard",
@@ -320,6 +324,80 @@
         "additionalProperties": false,
         "required": [],
         "properties": {
+          "sceneID": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "scenes.number": {
+      "summary": "Enable scene numbering and fill unnumbered headings, preserving existing labels and planning links.",
+      "mutation": true,
+      "revision": "source",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    "scenes.edit-number": {
+      "summary": "Edit one scene number; normalise lowercase suffixes and reject invalid or duplicate labels.",
+      "mutation": true,
+      "revision": "source",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sceneID",
+          "number"
+        ],
+        "properties": {
+          "sceneID": {
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "scenes.renumber": {
+      "summary": "Explicitly renumber all scenes from 1, preserving planning links. Requires confirm:true.",
+      "mutation": true,
+      "revision": "source",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "const": true
+          }
+        }
+      }
+    },
+    "scenes.relink": {
+      "summary": "Explicitly associate a missing persistent scene identity with a current scene; retain stale-content warnings.",
+      "mutation": true,
+      "revision": "source",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "missingID",
+          "sceneID"
+        ],
+        "properties": {
+          "missingID": {
+            "type": "string",
+            "minLength": 1
+          },
           "sceneID": {
             "type": "string",
             "minLength": 1

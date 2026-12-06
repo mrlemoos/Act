@@ -191,7 +191,7 @@ struct ProjectBoardView: View {
     @ViewBuilder private func cardMenu(_ card: BoardCard) -> some View {
         if card.kind == .draft {
             Button(L10n.string("Add scenes…", table: "Board")) {
-                do { scenes = FountainParser.parse(try document.source(for: card)).scenes; sceneDraft = card }
+                do { scenes = try document.sceneContext(for: card).screenplay.scenes; sceneDraft = card }
                 catch { document.failure = error.localizedDescription }
             }
             Button(L10n.string("Link character sheets", table: "Board")) { document.addAsset(.characters, draft: card) }
@@ -243,7 +243,8 @@ struct ProjectBoardView: View {
             guard let path = card.path, (try? ShotListStore.read(from: URL(fileURLWithPath: path))) != nil else { return L10n.string("Missing or invalid shot list · Relink", table: "Board") }
         }
         if card.kind == .scene {
-            switch document.board.sceneState(for: card, source: source) {
+            guard let context = try? document.sceneContext(for: card) else { return L10n.string("Missing scene · Review required", table: "Board") }
+            switch document.board.sceneState(for: card, source: source, screenplay: context.screenplay, identities: context.identities) {
             case .current: return L10n.string("Scene linked", table: "Board")
             case .changed: return L10n.string("Changed scene · Review required", table: "Board")
             case .missing: return L10n.string("Missing scene · Review required", table: "Board")
@@ -253,7 +254,7 @@ struct ProjectBoardView: View {
     }
     private func review(_ card: BoardCard) {
         do {
-            scenes = FountainParser.parse(try document.source(for: card)).scenes
+            scenes = try document.sceneContext(for: card).screenplay.scenes
             let alert = NSAlert(); alert.messageText = L10n.string("Review scene link", table: "Board")
             alert.informativeText = L10n.string("Accept the current text for this scene? Notes and position are preserved. Missing scenes require adding a new scene card.", table: "Board")
             alert.addButton(withTitle: L10n.string("Accept current scene", table: "Board")); alert.addButton(withTitle: L10n.string("Cancel", table: "Board"))
