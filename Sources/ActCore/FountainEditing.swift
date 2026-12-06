@@ -2,7 +2,8 @@ import Foundation
 
 public enum FountainEditing {
     /// Return separates screenplay blocks, while character cues and dialogue
-    /// continue on the next line. Probe text supplies lookahead for a cue that
+    /// continue on the next line. Title-page fields continue with indentation;
+    /// Return on an empty continuation separates blocks. Probe text supplies lookahead for a cue that
     /// is still being typed, without changing the authoritative source.
     public static func returnInsertion(in source: String, selection: NSRange) -> String {
         let text = source as NSString
@@ -15,6 +16,10 @@ public enum FountainEditing {
         let probe = line.trimmingCharacters(in: .whitespaces).isEmpty ? "Dialogue probe." : line
         let context = text.substring(to: start) + probe + terminator + "Dialogue probe."
         let kind = FountainParser.parse(context).elements.first { $0.range.location == start }?.kind
+        if kind == .titlePage, !line.trimmingCharacters(in: .whitespaces).isEmpty {
+            let indentation = String(line.prefix { $0.isWhitespace })
+            return terminator + (indentation.isEmpty ? "    " : indentation)
+        }
         let isDialogue = kind == .character || kind == .dialogue || kind == .parenthetical
         return isDialogue ? terminator : terminator + terminator
     }

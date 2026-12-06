@@ -3,8 +3,37 @@ import XCTest
 @testable import ActCore
 
 final class FountainEditingTests: XCTestCase {
+    func testTitleReturnCreatesMultilineMetadata() {
+        for newline in ["\n", "\r\n", "\r"] {
+            let source = "Title: First" + newline
+            let selection = NSRange(location: ("Title: First" as NSString).length, length: 0)
+            let insertion = FountainEditing.returnInsertion(in: source, selection: selection)
+            XCTAssertEqual(insertion, newline + "    ")
+            let edited = (source as NSString).replacingCharacters(in: selection, with: insertion + "Second")
+            XCTAssertEqual(FountainTitleField.read(from: edited).first?.value, "First\nSecond")
+            XCTAssertEqual(self.insertion("Title: First" + newline + "    Second"), newline + "    ")
+            XCTAssertEqual(self.insertion("Title: First" + newline + "    "), newline + newline)
+        }
+    }
+
     private func insertion(_ source: String) -> String {
         FountainEditing.returnInsertion(in: source, selection: NSRange(location: (source as NSString).length, length: 0))
+    }
+
+    func testEveryTitleAttributeUsesTheSameContinuationLogic() {
+        for key in ["Title", "Credit", "Author", "Authors", "Source", "Draft date", "Contact", "Copyright", "Notes", "Paper"] {
+            for newline in ["\n", "\r\n", "\r"] {
+                let source = key + ": First"
+                XCTAssertEqual(insertion(source), "\n    ", key)
+                XCTAssertEqual(insertion(key + ":"), "\n    ", key)
+                let continued = source + newline + "\tSecond: café 🐇"
+                XCTAssertEqual(insertion(continued), newline + "\t", key)
+                XCTAssertEqual(FountainTitleField.read(from: continued).first?.value, "First\nSecond: café 🐇", key)
+                XCTAssertEqual(insertion(continued + newline + "\t"), newline + newline, key)
+                XCTAssertEqual(insertion(continued + newline + newline + "Action."), newline + newline, key)
+                XCTAssertEqual(insertion("Action." + newline + newline + key + ": First"), newline + newline, key)
+            }
+        }
     }
 
     func testActionHeadingsAndOutlineUseTwoBreaks() {

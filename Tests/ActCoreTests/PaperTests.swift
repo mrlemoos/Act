@@ -5,6 +5,17 @@ import Testing
 
 @MainActor
 struct PaperTests {
+    @Test func returnCreatedContinuationsReachPDFForEveryVisibleAttribute() {
+        for key in ["Title", "Credit", "Author", "Authors", "Source", "Draft date", "Contact", "Copyright", "Notes"] {
+            var source = key + ": First"
+            source += FountainEditing.returnInsertion(in: source, selection: NSRange(location: (source as NSString).length, length: 0))
+            source += "Second\n\nINT. ROOM - DAY\n\nAction."
+            let pages = ScreenplayPDF.layout(source: source)
+            #expect(pages.filter(\.isTitlePage).flatMap(\.lines).map(\.text) == ["First", "Second"])
+            #expect(pages.filter { !$0.isTitlePage }.flatMap(\.lines).contains { $0.text == "Action." })
+        }
+    }
+
     @Test func paperMetadataNeverCreatesACoverOrLeaksIntoBody() throws {
         let source = "Paper: A4\n\nINT. ROOM - DAY\n\nHello."
         let parsed = FountainParser.parse(source)
