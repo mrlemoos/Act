@@ -67,20 +67,88 @@ struct CharacterWorkspace: View {
     }
 
     private func detail(_ character: CharacterReference) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(character.name).font(.system(size: 26, weight: .medium, design: .serif))
                         .foregroundStyle(Color(nsColor: CharacterColours.colour(character.colourIndex)))
-                    Spacer()
-                    if model.isBusy {
-                        ProgressView().controlSize(.small)
-                        Button(L10n.string("Cancel", table: "Characters")) { model.cancel() }
-                    } else {
-                        Button(L10n.string("Extract physical details", table: "Characters")) { model.extract(id: character.id) }
-                            .disabled(character.marks.contains(where: \.isDetached))
+                    Text(L10n.string("Character sheets", table: "Characters"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }.padding(24)
+            GeometryReader { geometry in
+                if geometry.size.width >= 900 {
+                    HStack(alignment: .top, spacing: 0) {
+                        ScrollView { sheetPreview(character).padding(24) }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Divider()
+                        ScrollView { promptControls(character).padding(24) }
+                            .frame(width: 350)
+                    }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 28) {
+                            sheetPreview(character)
+                            promptControls(character)
+                        }.padding(24)
                     }
                 }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 12) {
+                if model.isBusy {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(model.status).font(.callout)
+                        Spacer()
+                        Button(L10n.string("Cancel", table: "Characters")) { model.cancel() }
+                    }.accessibilityElement(children: .contain)
+                } else if !model.status.isEmpty {
+                    Text(model.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                agentPicker
+                Spacer(minLength: 12)
+                generationButtons(character)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                agentPicker
+                generationButtons(character)
+            }
+        }
+            }.padding(20).background(.bar)
+        }
+    }
+
+    private func promptControls(_ character: CharacterReference) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(L10n.string("Model sheet prompt", table: "Characters")).font(.callout).fontWeight(.medium)
+                        Spacer()
+                        Button(L10n.string("Use extracted details", table: "Characters")) { model.useExtractedDetails(id: character.id) }.font(.caption).disabled(model.isBusy)
+                    }
+                    PlainTextEditor(text: Binding(get: { model.library.characters.first { $0.id == character.id }?.prompt ?? "" },
+                                                  set: { model.updatePrompt($0, id: character.id) }),
+                                    font: .systemFont(ofSize: 14),
+                                    accessibilityLabel: L10n.string("Model sheet prompt", table: "Characters"))
+                        .padding(10).frame(minHeight: 200)
+                        .background(.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.12)))
+                        .accessibilityLabel(L10n.string("Model sheet prompt", table: "Characters"))
+                    Text(L10n.string("Edit appearance or describe a change. Generation starts only when you choose it.", table: "Characters"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            HStack {
+                Button(L10n.string("Extract physical details", table: "Characters")) { model.extract(id: character.id) }
+                    .disabled(model.isBusy || character.marks.contains(where: \.isDetached))
+                Spacer()
+                Button { showingTools = true } label: { Image(systemName: "slider.horizontal.3") }
+                    .help(L10n.string("Character tools", table: "Characters"))
+                    .accessibilityLabel(L10n.string("Character tools", table: "Characters"))
+            }
                 if character.needsReview {
                     Label(L10n.string("Action text changed. Review the marked paragraphs and re-extract when ready.", table: "Characters"), systemImage: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(.orange)
@@ -113,61 +181,92 @@ struct CharacterWorkspace: View {
                         }
                     }.padding(.top, 12)
                 }.font(.callout)
-                if let version = character.activeVersion, let data = try? model.imageData(for: version), let image = NSImage(data: data) {
-                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 500)
-                        .accessibilityLabel(L10n.format("Active reference sheet for %@", character.name, table: "Characters"))
-                    HStack {
-                        Picker(L10n.string("Version", table: "Characters"), selection: Binding(get: { character.activeVersionID }, set: { id in
-                            if let index = model.library.characters.firstIndex(where: { $0.id == character.id }) { model.library.characters[index].activeVersionID = id }
-                        })) {
-                            ForEach(Array(character.versions.enumerated()), id: \.element.id) { index, version in
-                                Text("\(index + 1) · \(version.agent.capitalized) · \(version.createdAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: L10n.language))))").tag(Optional(version.id))
-                            }
-                        }
-                        Button(L10n.string("Reveal image", table: "Characters")) {
-                            if let directory = model.directory { NSWorkspace.shared.activateFileViewerSelecting([directory.appendingPathComponent(version.imageFile)]) }
-                        }
-                    }
-                    DisclosureGroup(L10n.string("Prompt used for this version", table: "Characters")) { Text(version.prompt).font(.callout).textSelection(.enabled).padding(.top, 8) }
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(L10n.string("Model sheet prompt", table: "Characters")).font(.callout).fontWeight(.medium)
-                        Spacer()
-                        Button(L10n.string("Use extracted details", table: "Characters")) { model.useExtractedDetails(id: character.id) }.font(.caption).disabled(model.isBusy)
-                    }
-                    PlainTextEditor(text: Binding(get: { model.library.characters.first { $0.id == character.id }?.prompt ?? "" },
-                                                  set: { model.updatePrompt($0, id: character.id) }),
-                                    font: .systemFont(ofSize: 14),
-                                    accessibilityLabel: L10n.string("Model sheet prompt", table: "Characters"))
-                        .padding(10).frame(minHeight: 200)
-                        .background(.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.12)))
-                        .accessibilityLabel(L10n.string("Model sheet prompt", table: "Characters"))
-                    Text(L10n.string("Edit appearance or describe a change. Generation starts only when you choose it.", table: "Characters"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    if model.availableAgents.isEmpty {
-                        Button(L10n.string("Connect an image agent…", table: "Characters")) { showingTools = true }
-                    } else {
-                        Picker(L10n.string("Agent", table: "Characters"), selection: $model.selectedAgent) {
-                            ForEach(model.availableAgents, id: \.agent) { Text($0.agent.title).tag(Optional($0.agent)) }
-                        }.frame(maxWidth: 220)
-                    }
-                    Spacer()
-                    if character.activeVersion != nil {
-                        Button(L10n.string("Iterate on active sheet", table: "Characters")) { model.generate(id: character.id, iterate: true) }
-                            .disabled(model.isBusy || model.selectedConnection == nil || character.prompt.isEmpty)
-                            .help(L10n.string("Send the active image with this prompt", table: "Characters"))
-                    }
-                    Button(L10n.string("Generate new sheet", table: "Characters")) { model.generate(id: character.id, iterate: false) }
-                        .disabled(model.isBusy || model.selectedConnection == nil || character.prompt.isEmpty)
-                }
-                if !model.status.isEmpty { Text(model.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-            }.padding(32).frame(maxWidth: 880).frame(maxWidth: .infinity)
         }
+    }
+
+    private func sheetPreview(_ character: CharacterReference) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let version = character.activeVersion, let data = try? model.imageData(for: version), let image = NSImage(data: data) {
+                Image(nsImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 520)
+                    .accessibilityLabel(L10n.format("Active reference sheet for %@", character.name, table: "Characters"))
+                HStack {
+                    Text(version.agent.capitalized).font(.callout).fontWeight(.medium)
+                    Spacer()
+                    Button(L10n.string("Reveal image", table: "Characters")) {
+                        if let directory = model.directory { NSWorkspace.shared.activateFileViewerSelecting([directory.appendingPathComponent(version.imageFile)]) }
+                    }
+                }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(character.versions.enumerated()), id: \.element.id) { index, version in
+                            versionThumbnail(version, number: index + 1, character: character)
+                        }
+                    }.padding(3)
+                }
+                DisclosureGroup(L10n.string("Prompt used for this version", table: "Characters")) {
+                    Text(version.prompt).font(.callout).textSelection(.enabled).padding(.top, 8)
+                }.font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.crop.rectangle.stack").font(.system(size: 40, weight: .ultraLight)).foregroundStyle(.secondary)
+                    Text(L10n.string("A face for the character.", table: "Characters")).font(.title2).fontWeight(.medium)
+                    Text(L10n.string("Edit appearance or describe a change. Generation starts only when you choose it.", table: "Characters"))
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.padding(32).frame(maxWidth: .infinity, minHeight: 260)
+                    .background(.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+    }
+
+    private func versionThumbnail(_ version: CharacterSheetVersion, number: Int, character: CharacterReference) -> some View {
+        Button {
+            if let index = model.library.characters.firstIndex(where: { $0.id == character.id }) {
+                model.library.characters[index].activeVersionID = version.id
+            }
+        } label: {
+            VStack(spacing: 6) {
+                Group {
+                    if let data = try? model.imageData(for: version), let image = NSImage(data: data) {
+                        Image(nsImage: image).resizable().scaledToFit()
+                    } else { Image(systemName: "photo").foregroundStyle(.secondary) }
+                }.frame(width: 88, height: 64)
+                Text("\(L10n.string("Version", table: "Characters")) \(number)").font(.caption)
+            }.padding(8)
+                .background(character.activeVersionID == version.id ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(character.activeVersionID == version.id ? Color.accentColor : .clear, lineWidth: 2))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+        }.buttonStyle(.plain)
+            .accessibilityLabel("\(L10n.string("Version", table: "Characters")) \(number), \(version.agent.capitalized)")
+            .accessibilityAddTraits(character.activeVersionID == version.id ? .isSelected : [])
+            .help(version.createdAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: L10n.language))))
+    }
+
+    private var agentPicker: some View {
+        Group {
+            if model.availableAgents.isEmpty {
+                Button(L10n.string("Connect an image agent…", table: "Characters")) { showingTools = true }
+            } else {
+                Picker(L10n.string("Agent", table: "Characters"), selection: $model.selectedAgent) {
+                    ForEach(model.availableAgents, id: \.agent) { Text($0.agent.title).tag(Optional($0.agent)) }
+                }.frame(maxWidth: 220).disabled(model.isBusy)
+            }
+        }
+    }
+
+    private func generationButtons(_ character: CharacterReference) -> some View {
+        HStack(spacing: 12) {
+            if character.activeVersion != nil {
+                Button(L10n.string("Generate new sheet", table: "Characters")) { model.generate(id: character.id, iterate: false) }
+                Button(L10n.string("Iterate on active sheet", table: "Characters")) { model.generate(id: character.id, iterate: true) }
+                    .buttonStyle(.borderedProminent)
+                    .help(L10n.string("Send the active image with this prompt", table: "Characters"))
+            } else {
+                Button(L10n.string("Generate new sheet", table: "Characters")) { model.generate(id: character.id, iterate: false) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }.fixedSize(horizontal: true, vertical: false)
+            .disabled(model.isBusy || model.selectedConnection == nil || character.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private func removeMark(_ id: UUID, character: UUID) {

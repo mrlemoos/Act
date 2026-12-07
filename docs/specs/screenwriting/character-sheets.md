@@ -22,6 +22,8 @@ Act starts a terminal executable as a background subprocess, waits for completio
 
 Iteration sends the active sheet plus the current edited prompt. Each success creates a new version and selects it. Previous images, prompts, agents and reference-version links remain available. Failure and cancellation preserve existing details, images and the current prompt. Cancellation stops the subprocess group. A local deadline bounds MLX to 180 seconds and external generation to 600 seconds.
 
+The workspace puts the active sheet beside the editable prompt in wide windows and stacks them in narrower windows. Generation controls, operation status and cancellation stay outside the scrolling content. Image thumbnails select previous versions. With an active sheet, iteration is the primary action; generating a new sheet remains available. Source evidence stays in a disclosure below prompt controls.
+
 ## Acceptance checks
 
 - [x] Only selected names inside action paragraphs can be marked; Fountain text, selection and writing undo remain unchanged.

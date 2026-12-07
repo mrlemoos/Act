@@ -341,7 +341,9 @@ struct CharacterWorkspaceTests {
             ("characters-light", 1280.0, WorkspaceSection.characters, NSAppearance.Name.aqua),
             ("characters-narrow-dark", 820.0, .characters, .darkAqua),
             ("editor-mark-light", 1000.0, .screenplay, .aqua),
-            ("characters-layout-fixture-narrow", 820.0, .characters, .aqua)
+            ("characters-layout-fixture-narrow", 820.0, .characters, .aqua),
+            ("characters-layout-fixture-wide", 1440.0, .characters, .aqua),
+            ("characters-layout-fixture-dark", 1440.0, .characters, .darkAqua)
         ] {
             if name == "characters-layout-fixture-narrow" {
                 // Synthetic raster for layout only. Never presented as generated character art.
