@@ -113,14 +113,16 @@ struct ProjectBoardTests {
         #expect(board.characterPreviewImageURL(for: asset)?.path == imageURL.path)
     }
 
-    @Test func sceneSelectionRequiresCurrentFingerprint() throws {
+    @Test func sceneSelectionSurvivesContentEdits() throws {
         let source = "INT. ROOM - DAY #1#\n\nShe waits."
         let scene = try #require(FountainParser.parse(source).scenes.first)
         let card = BoardCard(kind: .scene, title: scene.heading, draftID: UUID(),
             anchor: SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text))
         let board = ProjectBoard()
         #expect(board.linkedSceneSelection(for: card, source: source) == scene.id)
-        #expect(board.linkedSceneSelection(for: card, source: "INT. ROOM - DAY #1#\n\nChanged.") == nil)
+        #expect(board.linkedSceneSelection(for: card, source: "INT. ROOM - DAY #1#\n\nChanged.") == scene.id)
+        #expect(board.sceneState(for: card, source: "INT. ROOM - DAY #1#\n\nChanged.") == .changed)
+        #expect(board.linkedSceneSelection(for: card, source: "INT. ELSEWHERE - NIGHT #2#\n\nGone.") == nil)
     }
 
     @Test func rejectsUnsupportedDuplicateAndNonfiniteBoardState() throws {

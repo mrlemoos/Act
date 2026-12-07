@@ -153,7 +153,7 @@ extension ProjectBoard {
     }
 
     public func linkedSceneSelection(for card: BoardCard, source: String, screenplay: FountainScreenplay? = nil, identities: SceneIdentityDocument? = nil) -> String? {
-        guard card.kind == .scene, sceneState(for: card, source: source, screenplay: screenplay, identities: identities) == .current else { return nil }
+        guard card.kind == .scene, sceneState(for: card, source: source, screenplay: screenplay, identities: identities) != .missing else { return nil }
         return card.anchor?.id
     }
 
