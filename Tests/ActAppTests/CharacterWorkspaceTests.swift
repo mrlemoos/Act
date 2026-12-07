@@ -6,6 +6,43 @@ import Testing
 
 @Suite(.serialized) @MainActor
 struct CharacterWorkspaceTests {
+    @Test func typingIntoCharacterPromptUsesDocumentUndoWithoutChangingScreenplay() throws {
+        _ = NSApplication.shared
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = "INT. ROOM - DAY\n\nORLEANS waits.\n"
+        let document = FountainDocument()
+        try document.read(from: Data(source.utf8), ofType: "dev.act.fountain")
+        let model = document.characterWorkspace
+        model.prepare(screenplayURL: directory.appendingPathComponent("Draft.fountain"), source: source)
+        #expect(model.mark(selection: (source as NSString).range(of: "ORLEANS")))
+        let host = NSHostingView(rootView: CharacterWorkspace(document: document))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let controller = ActWindowController(window: window)
+        document.addWindowController(controller)
+        window.delegate = controller
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.delegate = nil
+            document.removeWindowController(controller)
+            window.close()
+        }
+        host.layoutSubtreeIfNeeded(); TestEditorHost.pump()
+        let editor = try #require(TestEditorHost.findText(in: host))
+        #expect(editor.undoManager === document.undoManager)
+        window.makeFirstResponder(editor)
+
+        editor.insertText("Strong outlines.", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        TestEditorHost.pump()
+
+        #expect(editor.string == "Strong outlines.")
+        #expect(model.selectedCharacter?.prompt == "Strong outlines.")
+        #expect(document.source == source)
+        #expect(document.undoManager?.groupingLevel == 0)
+    }
+
     @Test func characterMenuOnlyChangesMarkedAttributesIncludingSwiftUIRefresh() throws {
         let source = "INT. ROOM - DAY\n\nORLEANS has calloused hands.\n\n" + String(repeating: "A quiet room.\n\n", count: 500)
         let directory = try temporaryDirectory()

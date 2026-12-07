@@ -6,6 +6,51 @@ import Testing
 
 @Suite(.serialized) @MainActor
 struct ContextWorkspaceTests {
+    @Test func typingIntoContextInADocumentWindowUpdatesTheDraft() throws {
+        _ = NSApplication.shared
+        let document = FountainDocument()
+        let source = "INT. ROOM - DAY\n\nA quiet room.\n"
+        try document.read(from: Data(source.utf8), ofType: "dev.act.fountain")
+        let host = NSHostingView(rootView: ContextWorkspace(document: document))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let controller = ActWindowController(window: window)
+        document.addWindowController(controller)
+        window.delegate = controller
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.delegate = nil
+            document.removeWindowController(controller)
+            window.close()
+        }
+        host.layoutSubtreeIfNeeded(); TestEditorHost.pump()
+        let editor = try #require(TestEditorHost.findText(in: host))
+        #expect(editor.isEditable)
+        #expect(editor.undoManager === document.undoManager)
+        #expect(document.undoManager?.groupingLevel == 0)
+        window.makeFirstResponder(editor)
+
+        editor.insertText("Western animation with strong lines.", replacementRange: NSRange(location: 0, length: 0))
+        TestEditorHost.pump()
+
+        #expect(editor.string == "Western animation with strong lines.")
+        #expect(document.contextDraft == "Western animation with strong lines.")
+        #expect(document.source == source)
+        #expect(document.undoManager?.groupingLevel == 0)
+
+        document.undoManager?.undo()
+        TestEditorHost.pump()
+        #expect(editor.string == "")
+        #expect(document.contextDraft == "")
+        #expect(document.source == source)
+        document.undoManager?.redo()
+        TestEditorHost.pump()
+        #expect(editor.string == "Western animation with strong lines.")
+        #expect(document.contextDraft == "Western animation with strong lines.")
+        #expect(document.source == source)
+    }
+
     @Test func contextChangesUseNativeUndoAndRoundTripThroughDocumentData() throws {
         let document = FountainDocument()
         let original = "Title: Frontier\r\n\r\nINT. SALOON - DAY\r\n\r\nMARA waits.\r\n"

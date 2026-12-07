@@ -84,3 +84,17 @@ The combined native run did not produce a complete result; native blocking, imag
 ## Unresolved decisions
 
 - None for the approved scope.
+
+
+### Native typing regression, 2026-12-07
+
+The installed Context field focused but rejected typing. A real `ActWindowController` reproduction failed on the first insertion with `NSUndoManager ... must begin a group before registering undo`. Earlier preview and document-method tests did not attach the editor to the document's explicit-group undo manager and missed this failure.
+
+Context and character prompt inputs now use the same explicit native undo-grouping implementation as the screenplay editor. Draft bindings participate in that group so Undo and Redo restore both visible text and the pending model value. Applying context remains a separate source transaction.
+
+`swift test --no-parallel --filter 'NativeEditorTests|LineStylingTests|CharacterWorkspaceTests|ContextWorkspaceTests'` passed 42 native cases, including document-window typing, draft Undo/Redo, character-prompt typing and unchanged screenplay source. Future text-input regressions must attach the real document window and exercise native insertion; screenshots alone do not prove editability.
+
+
+The scoped source snapshot passed 41 native cases; the working tree passed 42, including an unrelated local regression. Both release builds passed. The installed `/Applications/Act.app` matches the scoped release and passes strict signature verification; the local `.build/Act.app` also contains the fix while retaining unrelated working-tree changes.
+
+Live verification in a disposable Untitled document confirmed keyboard input appears, Apply enables, Command-Z removes typed input and Command-Shift-Z restores it. REMORA was reopened after restart. No live verification prompt was applied to REMORA.

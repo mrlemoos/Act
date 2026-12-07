@@ -137,9 +137,10 @@ struct CharacterWorkspace: View {
                         Spacer()
                         Button(L10n.string("Use extracted details", table: "Characters")) { model.useExtractedDetails(id: character.id) }.font(.caption).disabled(model.isBusy)
                     }
-                    TextEditor(text: Binding(get: { model.library.characters.first { $0.id == character.id }?.prompt ?? "" },
-                                             set: { model.updatePrompt($0, id: character.id) }))
-                        .font(.system(size: 14)).scrollContentBackground(.hidden)
+                    PlainTextEditor(text: Binding(get: { model.library.characters.first { $0.id == character.id }?.prompt ?? "" },
+                                                  set: { model.updatePrompt($0, id: character.id) }),
+                                    font: .systemFont(ofSize: 14),
+                                    accessibilityLabel: L10n.string("Model sheet prompt", table: "Characters"))
                         .padding(10).frame(minHeight: 200)
                         .background(.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.12)))

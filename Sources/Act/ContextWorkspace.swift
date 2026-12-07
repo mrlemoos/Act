@@ -12,9 +12,8 @@ struct ContextWorkspace: View {
             Text(L10n.string("Shared context", table: "Writing")).font(.title2).fontWeight(.semibold)
             Text(L10n.string("Creative direction for character images, storyboards, shot planning and blocking.", table: "Writing"))
                 .foregroundStyle(.secondary)
-            TextEditor(text: Binding(get: { document.contextDraft ?? "" }, set: { document.contextDraft = $0 }))
-                .font(.system(.body, design: .monospaced))
-                .scrollContentBackground(.hidden)
+            PlainTextEditor(text: Binding(get: { document.contextDraft ?? "" }, set: { document.contextDraft = $0 }),
+                            accessibilityLabel: L10n.string("Shared context", table: "Writing"))
                 .padding(12)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.12)))
