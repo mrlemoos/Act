@@ -133,3 +133,10 @@
 "Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Les agents d’image installés sont disponibles immédiatement. Choisissez un agent et générez une image à partir de la description du personnage.";
 "Installed" = "Installé";
 "Not installed" = "Non installé";
+
+"Installing local extraction runtime…" = "Installation du moteur d’extraction local…";
+"Retry MLX setup" = "Réessayer la configuration MLX";
+"MLX setup did not finish. Retry when you are online." = "La configuration MLX ne s’est pas terminée. Réessayez une fois en ligne.";
+"MLX setup did not return a working runtime." = "La configuration MLX n’a pas fourni de moteur fonctionnel.";
+"MLX setup cancelled. Retry when you are ready." = "Configuration MLX annulée. Réessayez quand vous le souhaitez.";
+"Act installs the local runtime on first launch. Choose an existing MLX model folder to extract physical details." = "Act installe le moteur local au premier lancement. Choisissez un dossier de modèle MLX existant pour extraire les caractéristiques physiques.";

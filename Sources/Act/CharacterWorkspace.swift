@@ -15,6 +15,7 @@ enum CharacterColours {
 struct CharacterWorkspace: View {
     @ObservedObject var document: FountainDocument
     @ObservedObject private var model: CharacterWorkspaceModel
+    @ObservedObject private var runtimeSetup = MLXRuntimeSetup.shared
     @State private var showingTools = false
     init(document: FountainDocument) { self.document = document; model = document.characterWorkspace }
 
@@ -63,6 +64,11 @@ struct CharacterWorkspace: View {
         .alert(L10n.string("Character sheets", table: "Characters"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(L10n.string("OK", table: "Characters")) { model.error = nil }
         } message: { Text(model.error ?? "") }
+        .onReceive(runtimeSetup.$executable) { executable in
+            if let executable, model.mlxExecutable.map({ !FileManager.default.isExecutableFile(atPath: $0.path) }) ?? true {
+                model.mlxExecutable = executable
+            }
+        }
         .onAppear { model.prepare(screenplayURL: document.fileURL, source: document.source) }
     }
 
@@ -97,6 +103,7 @@ struct CharacterWorkspace: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 12) {
+                runtimeStatus
                 if model.isBusy {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -275,6 +282,22 @@ struct CharacterWorkspace: View {
         model.save()
     }
 
+    @ViewBuilder private var runtimeStatus: some View {
+        if runtimeSetup.isInstalling {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(L10n.string("Installing local extraction runtime…", table: "Characters")).font(.callout)
+                Spacer()
+                Button(L10n.string("Cancel", table: "Characters")) { runtimeSetup.cancel() }
+            }
+        } else if let failure = runtimeSetup.failure {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(failure).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Button(L10n.string("Retry MLX setup", table: "Characters")) { runtimeSetup.install() }
+            }
+        }
+    }
+
     private var tools: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(L10n.string("Character tools", table: "Characters")).font(.title2).fontWeight(.semibold)
@@ -284,9 +307,9 @@ struct CharacterWorkspace: View {
                 Text(L10n.string("Local MLX extraction", table: "Characters")).font(.headline)
                 HStack { Text(model.mlxExecutable?.lastPathComponent ?? L10n.string("MLX runtime not configured", table: "Characters")).lineLimit(1); Spacer(); Button(L10n.string("Choose runtime…", table: "Characters")) { model.chooseMLX(model: false) } }
                 HStack { Text(model.mlxModel?.lastPathComponent ?? L10n.string("Downloaded MLX model not selected", table: "Characters")).lineLimit(1); Spacer(); Button(L10n.string("Choose model…", table: "Characters")) { model.chooseMLX(model: true) } }
-                Text(L10n.string("Install mlx-lm separately and choose an existing MLX model folder. No model download or cloud fallback happens during extraction.", table: "Characters"))
+                Text(L10n.string("Act installs the local runtime on first launch. Choose an existing MLX model folder to extract physical details.", table: "Characters"))
                     .font(.caption).foregroundStyle(.secondary)
-                Text("uv tool install mlx-lm").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                runtimeStatus
             }
             Divider()
             Text(L10n.string("Image agents", table: "Characters")).font(.headline)

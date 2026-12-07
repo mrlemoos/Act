@@ -30,6 +30,9 @@ final class ActApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuItemV
         installMainMenu()
         DispatchQueue.main.async { self.installMainMenu() }
         AutomationService.shared.start()
+        if !background && ProcessInfo.processInfo.environment["ACT_AUTOMATION_DIRECTORY"] == nil {
+            MLXRuntimeSetup.shared.startIfNeeded()
+        }
         if !background { NSApp.activate(ignoringOtherApps: true) }
     }
 
@@ -44,6 +47,7 @@ final class ActApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuItemV
         for case let document as FountainDocument in documents.documents {
             if !document.confirmShotClosure() { return .terminateCancel }
         }
+        MLXRuntimeSetup.shared.cancel()
         AutomationService.shared.shutdown()
         return .terminateNow
     }

@@ -133,3 +133,10 @@
 "Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Installierte Bildagenten sind sofort verfügbar. Wählen Sie einen Agenten und erzeugen Sie ein Bild mit der Figurenbeschreibung.";
 "Installed" = "Installiert";
 "Not installed" = "Nicht installiert";
+
+"Installing local extraction runtime…" = "Lokale Extraktionsumgebung wird installiert…";
+"Retry MLX setup" = "MLX-Einrichtung erneut versuchen";
+"MLX setup did not finish. Retry when you are online." = "Die MLX-Einrichtung wurde nicht abgeschlossen. Versuche es erneut, sobald du online bist.";
+"MLX setup did not return a working runtime." = "Die MLX-Einrichtung hat keine funktionierende Laufzeitumgebung bereitgestellt.";
+"MLX setup cancelled. Retry when you are ready." = "MLX-Einrichtung abgebrochen. Versuche es erneut, wenn du bereit bist.";
+"Act installs the local runtime on first launch. Choose an existing MLX model folder to extract physical details." = "Act installiert die lokale Laufzeitumgebung beim ersten Start. Wähle einen vorhandenen MLX-Modellordner, um körperliche Merkmale zu extrahieren.";

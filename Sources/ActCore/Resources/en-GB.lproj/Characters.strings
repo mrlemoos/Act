@@ -133,3 +133,10 @@
 "Installed image agents are available immediately. Choose an agent and generate from the character prompt." = "Installed image agents are available immediately. Choose an agent and generate from the character prompt.";
 "Installed" = "Installed";
 "Not installed" = "Not installed";
+
+"Installing local extraction runtime…" = "Installing local extraction runtime…";
+"Retry MLX setup" = "Retry MLX setup";
+"MLX setup did not finish. Retry when you are online." = "MLX setup did not finish. Retry when you are online.";
+"MLX setup did not return a working runtime." = "MLX setup did not return a working runtime.";
+"MLX setup cancelled. Retry when you are ready." = "MLX setup cancelled. Retry when you are ready.";
+"Act installs the local runtime on first launch. Choose an existing MLX model folder to extract physical details." = "Act installs the local runtime on first launch. Choose an existing MLX model folder to extract physical details.";

@@ -124,11 +124,9 @@ Optional PNG/JPEG floor plans and photographs can guide manual placement. The ex
 
 Select a character name inside an action paragraph, right-click and choose **Mark as New Character**. To add another introduction or appearance description to the same character, select that occurrence and choose **Link to Character**. Command-M does the same from the keyboard: it links the selection to an existing character with the same name, ignoring case, or creates a new one. Without a markable selection, Command-M minimises the window as usual. Marks have persistent character colours and are stored separately from Fountain. Act does not discover or mark other characters automatically.
 
-Open **Characters** beside Screenplay and Shot list. In **Character tools**, choose `mlx_lm.generate` and an existing local MLX model folder. MLX models use safetensors weights; the shot planner's GGUF model is a different format. If needed, install the runtime separately:
+Open **Characters** beside Screenplay and Shot list. On first interactive launch, Act reuses an existing MLX runtime or installs `mlx-lm` into its own Application Support directory in the background. Character Tools shows installation progress, cancellation and retry. Setup needs an internet connection and downloads the runtime and Python dependencies. It leaves shell profiles and existing Python installations unchanged.
 
-```sh
-uv tool install mlx-lm
-```
+Choose an existing MLX model folder in **Character tools**. Model weights are not downloaded automatically. MLX models use safetensors weights; the shot planner's GGUF model is a different format.
 
 Choose **Extract physical details** to process only the marked action paragraphs locally. Review the evidence and any conflicting values. Extraction fills an empty model-sheet prompt. Existing prompt edits remain intact; **Use extracted details** explicitly replaces them after confirmation. Missing appearance remains unspecified.
 
