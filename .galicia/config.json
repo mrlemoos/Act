@@ -15,7 +15,8 @@
     "unit-test",
     "behavioural-test",
     "e2e-test",
-    "commit"
+    "commit",
+    "layout-shift"
   ],
   "cadence": "batch",
   "hooks": true
