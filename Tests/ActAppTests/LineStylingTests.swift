@@ -6,6 +6,40 @@ import Testing
 
 @Suite(.serialized) @MainActor
 struct LineStylingTests {
+    @Test(arguments: ["#", "##", "###"], ["", "She waits.\n\n", "# Earlier\n= Café 🎬\n\n"])
+    func returningAfterSectionPreservesRenderedCharacters(marker: String, prefix: String) throws {
+        let host = try TestEditorHost(source: prefix)
+        defer { host.close() }
+        host.window.makeFirstResponder(host.textView)
+        host.textView.setSelectedRange(NSRange(location: (host.textView.string as NSString).length, length: 0))
+        func key(_ characters: String, code: UInt16 = 0) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: host.window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+            host.textView.keyDown(with: event)
+            TestEditorHost.pump()
+        }
+        for character in "\(marker) Departure" { key(String(character)) }
+        let before = host.textView.string
+        let initialLayout = try #require(host.textView.layoutManager)
+        initialLayout.ensureLayout(for: try #require(host.textView.textContainer))
+        key("\r", code: 36)
+        #expect(host.textView.string == before + "\n\n")
+        #expect(host.document.source == host.textView.string)
+        let layout = try #require(host.textView.layoutManager)
+        let container = try #require(host.textView.textContainer)
+        layout.ensureLayout(for: container)
+        let range = (host.textView.string as NSString).range(of: "Departure")
+        func glyphs() -> [NSGlyph] {
+            let glyphRange = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            return (glyphRange.location..<NSMaxRange(glyphRange)).map { layout.glyph(at: $0) }
+        }
+        let rendered = glyphs()
+        layout.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+        layout.ensureLayout(for: container)
+        #expect(rendered == glyphs(), "Return must not leave glyphs from the previous font")
+    }
+
     @Test func titleSupportsUnderlineInEditor() throws {
         let source = "Title: _Café_\n\nINT. ROOM - DAY\n"
         let host = try TestEditorHost(source: source)
