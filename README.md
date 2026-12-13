@@ -84,7 +84,7 @@ Storyboard requests can be exported for image tools such as ChatGPT Work and imp
 ~/.local/bin/act schema
 ```
 
-The installer refuses to replace another command and does not change PATH. [CLI and computer-use guide](CLI/README.md) covers exact requests, generation jobs, persistence and recovery.
+Act installs its four workflow skills for local Codex, Claude Code, Grok Build and Cursor sessions on normal app launch. Existing or edited skills are preserved. ChatGPT and Claude account skills require manual ZIP import, available through `act skills export --directory PATH`. The command installer refuses to replace another command and does not change PATH. [CLI and computer-use guide](CLI/README.md) covers exact requests, generation jobs, persistence and recovery.
 
 ## Plan shots
 

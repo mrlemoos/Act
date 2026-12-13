@@ -25,6 +25,27 @@ act documents list
 
 All output is JSON. Successful commands exit 0; errors exit 1. `schema` works without launching Act. Other commands connect to Act or launch it in the background. Documents are explicitly addressed by ID; the focused window is never an implicit edit target.
 
+## Agent skills
+
+Act installs four bundled skills on normal app launch: `act-automation`, `act-screenplay-editing`, `act-shot-planning` and `act-image-workflows`. They cover live document discovery, precise screenplay edits, shot lists, and character/storyboard images. No agent or paid provider is started during installation.
+
+Local destinations are `~/.agents/skills` for Codex, `~/.claude/skills` for Claude Code, `~/.grok/skills` for Grok Build, and `~/.cursor/skills` for Cursor. Directories are created even when the agent is not installed yet. Restart an existing agent session if its skill list has not refreshed. Cloud sessions do not inherit local files.
+
+Installation repeats safely on launch and updates only unchanged files previously installed by Act. Existing skills, user edits and symlink paths are preserved and reported. No skills are deleted. Inspect `~/Library/Application Support/Act/AgentSkills/status.json` for per-file results. Isolated app automation runs with `ACT_AUTOMATION_DIRECTORY` skip automatic installation.
+
+To retry installation or export importable ZIPs:
+
+```sh
+/Applications/Act.app/Contents/Helpers/act skills install
+/Applications/Act.app/Contents/Helpers/act skills export --directory "$HOME/Desktop/Act skills"
+```
+
+Use the actual app path if installed elsewhere. Export refuses destination collisions. Installation errors and conflicts exit 1 and include per-file results in JSON.
+
+ChatGPT account skills need manual import through **Plugins > Skills > Add > Upload from your computer**, subject to account availability. Upload each exported ZIP. Claude web/desktop account skills likewise need their supported import flow; installing into Claude Code does not install account skills. Local files do not establish account installation or sync.
+
+Platform references: [Codex skills](https://developers.openai.com/codex/skills), [Claude Code skills](https://code.claude.com/docs/en/skills), [Grok Build skills](https://docs.x.ai/build/features/skills-plugins-marketplaces), [Cursor skills](https://cursor.com/docs/skills), [ChatGPT skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt).
+
 ## Managed projects
 
 Automation writes only beneath `~/Documents/Act/{project name}`. Import preserves originals and refuses collisions, including linked assets. Multiple screenplays can occupy one project.

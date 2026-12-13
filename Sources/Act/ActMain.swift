@@ -30,10 +30,25 @@ final class ActApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuItemV
         installMainMenu()
         DispatchQueue.main.async { self.installMainMenu() }
         AutomationService.shared.start()
+        installAgentSkills()
         if !background && ProcessInfo.processInfo.environment["ACT_AUTOMATION_DIRECTORY"] == nil {
             MLXRuntimeSetup.shared.startIfNeeded()
         }
         if !background { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    private func installAgentSkills() {
+        // Automation fixtures must never install into the developer's real agent directories.
+        guard ProcessInfo.processInfo.environment["ACT_AUTOMATION_DIRECTORY"] == nil else { return }
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/act")
+        guard FileManager.default.isExecutableFile(atPath: helper.path) else { return }
+        let installer = Process()
+        installer.executableURL = helper
+        installer.arguments = ["skills", "install"]
+        installer.standardOutput = FileHandle.nullDevice
+        installer.standardError = FileHandle.nullDevice
+        do { try installer.run() }
+        catch { NSLog("Act skill installation failed: %@", error.localizedDescription) }
     }
 
     func installMainMenu() {

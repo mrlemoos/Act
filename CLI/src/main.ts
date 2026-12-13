@@ -5,6 +5,7 @@ import { parseArguments } from './arguments';
 import { Automation, AutomationLive } from './client';
 import { asCommandError, attempt, commandError } from './errors';
 import { Platform, PlatformLive } from './platform';
+import { skillsCommand } from './skills';
 import { decodeRequest, requestLimit, type Request, type Result } from './protocol';
 
 export { parseArguments } from './arguments';
@@ -19,8 +20,9 @@ export function command(args: readonly string[], signal?: AbortSignal) {
     let dispatched = false;
     const work = Effect.gen(function* () {
       if (!args.length || args.includes('--help') || args[0] === 'help') {
-        return { version: 1, requestID: null, operation: 'help', ok: true, result: { usage: 'act <family> <operation> [--json OBJECT|@FILE] [--document ID] [--revision REVISION] [--request-id ID]', raw: 'act call --stdin < request.json', examples: ['act schema', 'act documents list', 'act source read --document ID'], installation: 'act install [--directory PATH]', operations: Object.keys(operations) } } satisfies Result;
+        return { version: 1, requestID: null, operation: 'help', ok: true, result: { usage: 'act <family> <operation> [--json OBJECT|@FILE] [--document ID] [--revision REVISION] [--request-id ID]', raw: 'act call --stdin < request.json', examples: ['act schema', 'act documents list', 'act source read --document ID'], installation: 'act install [--directory PATH]', skills: ['act skills install', 'act skills export --directory PATH'], operations: Object.keys(operations) } } satisfies Result;
       }
+      if (args[0] === 'skills') return yield* attempt(() => skillsCommand(args.slice(1)));
       const platform = yield* Platform;
       if (args[0] === 'install') return yield* platform.install(args.slice(1));
       let timeout = 15000;
