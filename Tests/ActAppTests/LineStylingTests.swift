@@ -178,10 +178,20 @@ struct LineStylingTests {
         press("\r", keyCode: 36, in: host)
         for character in "MARA" { press(String(character), in: host) }
         press("\r", keyCode: 36, in: host)
-        for character in "Hello there." { press(String(character), in: host) }
+        #expect(host.textView.string == "She waits.\n\nMARA\n")
+        let cueStart = ("She waits.\n\n" as NSString).length
+        #expect(headIndent(host, at: cueStart) > 0)
+        #expect((host.textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.headIndent ?? 0 > 0)
+        press("H", in: host)
+        #expect(headIndent(host, at: cueStart + 5) > 0)
+        for character in "ello there." { press(String(character), in: host) }
         press("\r", keyCode: 36, in: host)
-        let text = host.textView.string as NSString
-        #expect(text as String == "She waits.\n\nMARA\nHello there.\n")
+        let snapshot = host.textView.string
+        let text = snapshot as NSString
+        #expect(snapshot == "She waits.\n\nMARA\nHello there.\n\n")
+        #expect((host.textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.headIndent == 0)
+        press("S", in: host)
+        #expect(headIndent(host, at: (host.textView.string as NSString).length - 1) == 0)
         let cue = text.range(of: "MARA").location
         let line = text.range(of: "Hello there.").location
         #expect(headIndent(host, at: line) > 0)
@@ -192,6 +202,25 @@ struct LineStylingTests {
         }
         #expect(laidOutX(cue) >= headIndent(host, at: cue), "Cue laid out at \(laidOutX(cue))")
         #expect(laidOutX(line) >= headIndent(host, at: line), "Dialogue laid out at \(laidOutX(line))")
+    }
+
+    @Test func returnAfterAKnownCueStartsDialogueWithoutAcceptingAnExtension() throws {
+        let source = "MARA\r\nHello.\r\n\r\n"
+        let host = try TestEditorHost(source: source)
+        defer { host.close() }
+        host.window.makeFirstResponder(host.textView)
+        let start = (source as NSString).length
+        host.textView.setSelectedRange(NSRange(location: start, length: 0))
+        for character in "MARA" { press(String(character), in: host) }
+        #expect(host.coordinator.autocomplete.isVisible)
+        press("\r", keyCode: 36, in: host)
+        #expect(host.document.source == source + "MARA\r\n")
+        #expect(headIndent(host, at: start) > 0)
+        #expect((host.textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.headIndent ?? 0 > 0)
+        host.undo()
+        #expect(host.document.source == source + "MARA")
+        host.redo()
+        #expect(host.document.source == source + "MARA\r\n")
     }
 
     @Test func continuationAnnotationsFollowEditsBeforeThem() throws {

@@ -41,6 +41,11 @@ public struct FountainScreenplay: Equatable, Sendable {
 
 public enum FountainParser {
     public static func parse(_ source: String) -> FountainScreenplay {
+        parse(source, pendingDialogueAt: nil)
+    }
+
+    /// The formatted editor can preview a cue while its following line is still empty.
+    public static func parse(_ source: String, pendingDialogueAt lineStart: Int?) -> FountainScreenplay {
         let ns = source as NSString
         var lines: [(String, NSRange)] = []
         var position = 0
@@ -64,6 +69,8 @@ public enum FountainParser {
             let value = visible.trimmingCharacters(in: .whitespaces)
             let previousBlank = index == 0 || presentation[index - 1].text.trimmingCharacters(in: .whitespaces).isEmpty
             let next = index + 1 < lines.count ? presentation[index + 1].text.trimmingCharacters(in: .whitespaces) : ""
+            let nextStart = index + 1 < lines.count ? lines[index + 1].1.location : ns.length
+            let awaitsDialogue = lineStart == nextStart && nextStart > NSMaxRange(range)
             let kind: FountainElement.Kind
             if value.isEmpty, let hiddenKind = presentation[index].hiddenKind {
                 kind = hiddenKind
@@ -91,7 +98,7 @@ public enum FountainParser {
                     kind = .transition; dialogue = false
                 } else if value.hasPrefix("!") {
                     kind = .action; dialogue = false
-                } else if value.hasPrefix("@") || (previousBlank && isCharacter(value) && !next.isEmpty) {
+                } else if value.hasPrefix("@") || (previousBlank && isCharacter(value) && (!next.isEmpty || awaitsDialogue)) {
                     kind = .character; dialogue = true
                 } else if dialogue && value.hasPrefix("(") {
                     kind = .parenthetical

@@ -48,8 +48,14 @@ final class FountainEditingTests: XCTestCase {
         }
     }
 
-    func testDialogueAndParentheticalsContinueWithOneBreak() {
-        for source in ["MARA\nPlease stay.", "MARA\n(quietly)", "MARA\nHello.\nI mean it.", "MARA\n", "MARA\nHello.\n"] {
+    func testDialogueEndsWithTwoBreaks() {
+        for source in ["MARA\nPlease stay.", "MARA\nHello.\nI mean it.", "MARA\nPLEASE STAY."] {
+            XCTAssertEqual(insertion(source), "\n\n", source)
+        }
+    }
+
+    func testParentheticalsAndEmptyDialogueLinesUseOneBreak() {
+        for source in ["MARA\n(quietly)", "MARA\n", "MARA\nHello.\n"] {
             XCTAssertEqual(insertion(source), "\n", source)
         }
     }
@@ -63,7 +69,7 @@ final class FountainEditingTests: XCTestCase {
         let source = "INT. CAFÉ - DAY\n\nÉVA\nOlá, mundo.\n\nShe leaves."
         let text = source as NSString
         let selection = text.range(of: "Olá, mundo.")
-        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: selection), "\n")
+        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: selection), "\n\n")
         XCTAssertEqual(source, "INT. CAFÉ - DAY\n\nÉVA\nOlá, mundo.\n\nShe leaves.")
         let middle = text.range(of: "She leaves.").location + 3
         XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: NSRange(location: middle, length: 0)), "\n\n")
@@ -72,7 +78,7 @@ final class FountainEditingTests: XCTestCase {
     func testExistingLocalLineEndingsArePreserved() {
         XCTAssertEqual(insertion("INT. ROOM - DAY\r\n\r\nShe waits."), "\r\n\r\n")
         XCTAssertEqual(insertion("INT. ROOM - DAY\r\n\r\nMARA"), "\r\n")
-        XCTAssertEqual(insertion("MARA\r\nHello."), "\r\n")
+        XCTAssertEqual(insertion("MARA\r\nHello."), "\r\n\r\n")
         XCTAssertEqual(insertion("INT. ROOM - DAY\r\rShe waits."), "\r\r")
         XCTAssertEqual(insertion("First.\r\n\r\nSecond.\n\nThird."), "\n\n")
     }
@@ -81,12 +87,12 @@ final class FountainEditingTests: XCTestCase {
         let source = "INT. CAFÉ - DAY\r\n\r\nA 🐇 crosses the room.\r\n\r\n@Éva\r\nOlá, 👋 mundo.\r\n\r\nShe leaves."
         let text = source as NSString
         let selected = text.range(of: "Olá, 👋 mundo.")
-        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: selected), "\r\n")
-        let replacement = text.replacingCharacters(in: selected, with: "\r\n")
+        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: selected), "\r\n\r\n")
+        let replacement = text.replacingCharacters(in: selected, with: "\r\n\r\n")
         XCTAssertTrue(replacement.contains("A 🐇 crosses the room."))
         XCTAssertTrue(replacement.hasSuffix("She leaves."))
         let crossBlock = NSRange(location: selected.location, length: text.length - selected.location)
-        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: crossBlock), "\r\n")
+        XCTAssertEqual(FountainEditing.returnInsertion(in: source, selection: crossBlock), "\r\n\r\n")
     }
 
     func testNegativeLengthAndLocationPastEndUseSafeFallback() {

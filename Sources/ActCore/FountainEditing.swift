@@ -1,10 +1,9 @@
 import Foundation
 
 public enum FountainEditing {
-    /// Return separates screenplay blocks, while character cues and dialogue
-    /// continue on the next line. Title-page fields continue with indentation;
-    /// Return on an empty continuation separates blocks. Probe text supplies lookahead for a cue that
-    /// is still being typed, without changing the authoritative source.
+    /// Return separates screenplay blocks. Cues and parentheticals continue into
+    /// dialogue, and title-page fields continue with indentation. The parser sees
+    /// temporary lookahead for unfinished cues. The insertion only contains spacing.
     public static func returnInsertion(in source: String, selection: NSRange) -> String {
         let text = source as NSString
         guard selection.location != NSNotFound, selection.location >= 0, selection.length >= 0, selection.location <= text.length,
@@ -13,15 +12,16 @@ public enum FountainEditing {
         text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: selection.location, length: 0))
         let terminator = lineEnding(in: text, start: start, end: end, contentsEnd: contentsEnd)
         let line = text.substring(with: NSRange(location: start, length: contentsEnd - start))
-        let probe = line.trimmingCharacters(in: .whitespaces).isEmpty ? "Dialogue probe." : line
+        let isBlank = line.trimmingCharacters(in: .whitespaces).isEmpty
+        let probe = isBlank ? "Dialogue probe." : line
         let context = text.substring(to: start) + probe + terminator + "Dialogue probe."
         let kind = FountainParser.parse(context).elements.first { $0.range.location == start }?.kind
-        if kind == .titlePage, !line.trimmingCharacters(in: .whitespaces).isEmpty {
+        if kind == .titlePage, !isBlank {
             let indentation = String(line.prefix { $0.isWhitespace })
             return terminator + (indentation.isEmpty ? "    " : indentation)
         }
-        let isDialogue = kind == .character || kind == .dialogue || kind == .parenthetical
-        return isDialogue ? terminator : terminator + terminator
+        let continuesDialogue = kind == .character || kind == .parenthetical || (isBlank && kind == .dialogue)
+        return continuesDialogue ? terminator : terminator + terminator
     }
 
     static func lineEnding(in text: NSString, start: Int, end: Int, contentsEnd: Int) -> String {

@@ -43,7 +43,7 @@ struct NativeEditorTests {
         for (source, ending) in [
             ("She waits.", "\n\n"), ("INT. ROOM - DAY", "\n\n"),
             ("# Act one", "\n\n"), ("= She leaves.", "\n\n"),
-            ("MARA", "\n"), ("MARA\nHello.", "\n"), ("MARA\n(quietly)", "\n"),
+            ("MARA", "\n"), ("MARA\nHello.", "\n\n"), ("MARA\n(quietly)", "\n"),
             ("MARA\nHello.\n", "\n"), ("MARA\nHello.\n\n", "\n\n")
         ] {
             let host = try TestEditorHost(source: source)

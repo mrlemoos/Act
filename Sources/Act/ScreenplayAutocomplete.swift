@@ -108,6 +108,19 @@ final class ScreenplayAutocompleteController: NSObject, NSTableViewDataSource, N
         table.scrollRowToVisible(selectedRow)
     }
 
+    func acceptOnReturn() -> Bool {
+        guard let session, let textView else { return false }
+        if session.category == .character, session.completableRange == session.lineRange {
+            let cue = (textView.string as NSString).substring(with: session.lineRange)
+                .trimmingCharacters(in: .whitespaces)
+            if suggestions.contains(where: { $0.insertText.hasPrefix(cue + " (") }) {
+                dismiss()
+                return false
+            }
+        }
+        return accept()
+    }
+
     @discardableResult
     func accept() -> Bool {
         guard let session, suggestions.indices.contains(selectedRow), let textView else { return false }

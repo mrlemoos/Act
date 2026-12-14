@@ -118,6 +118,7 @@ struct ScreenplayEditor: NSViewRepresentable {
         private var styledConfiguration: Configuration?
         private var styled: [Presentation] = []
         private var styledScreenplay: FountainScreenplay?
+        private var styledPendingDialogueAt: Int?
         private var activeElementIndex: Int?
         /// Characters edited since the last commit. Elements touching it never match old presentations by position.
         private var edited: NSRange?
@@ -168,7 +169,7 @@ struct ScreenplayEditor: NSViewRepresentable {
 
         var configurationChanged: Bool { configuration != styledConfiguration }
 
-        private var baseParagraphStyle: NSParagraphStyle {
+        private var baseParagraphStyle: NSMutableParagraphStyle {
             let base = NSMutableParagraphStyle()
             base.lineSpacing = 3
             base.paragraphSpacing = 0
@@ -229,7 +230,9 @@ struct ScreenplayEditor: NSViewRepresentable {
             if autocomplete.isVisible, !textView.hasMarkedText(),
                NSEvent.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
                 switch commandSelector {
-                case #selector(NSTextView.insertNewline(_:)), #selector(NSTextView.insertTab(_:)):
+                case #selector(NSTextView.insertNewline(_:)):
+                    if autocomplete.acceptOnReturn() { return true }
+                case #selector(NSTextView.insertTab(_:)):
                     return autocomplete.accept()
                 case #selector(NSResponder.moveUp(_:)):
                     autocomplete.moveHighlight(-1); return true
@@ -346,10 +349,13 @@ struct ScreenplayEditor: NSViewRepresentable {
 
         private func restyleChangedLines(in textView: NSTextView, storage: NSTextStorage, font: NSFont, base: NSParagraphStyle, columnWidth: CGFloat) -> [NSRange] {
             let source = textView.string
-            if edited == nil, let script = styledScreenplay, script.source.isLiterallyEqual(to: source) {
+            let pendingDialogueAt = pendingDialogueStart(in: textView)
+            if edited == nil, styledPendingDialogueAt == pendingDialogueAt,
+               let script = styledScreenplay, script.source.isLiterallyEqual(to: source) {
                 return restyleSelection(in: textView, script: script, storage: storage, font: font, base: base, columnWidth: columnWidth)
             }
-            let script = parent.characters.parsedScreenplay(for: source)
+            let script = pendingDialogueAt.map { FountainParser.parse(source, pendingDialogueAt: $0) }
+                ?? parent.characters.parsedScreenplay(for: source)
             let cursor = textView.selectedRange().location
             let cues = ScreenplayPresentation.characterCues(in: script, settings: parent.settings)
             let missingBlankLines = ScreenplayPresentation.missingBlankLinesBeforeSluglines(in: script, settings: parent.settings)
@@ -384,6 +390,7 @@ struct ScreenplayEditor: NSViewRepresentable {
             }
             styled = desired
             styledScreenplay = script
+            styledPendingDialogueAt = pendingDialogueAt
             activeElementIndex = desired.firstIndex { !$0.faded }
             return restyled
         }
@@ -443,7 +450,7 @@ struct ScreenplayEditor: NSViewRepresentable {
                     storage.addAttribute(.screenplayContinuation, value: ScreenplayContinuationLabel(text: suffix, font: font), range: element.range)
                 }
             case .parenthetical: style.headIndent = min(145, columnWidth * 0.23); style.firstLineHeadIndent = style.headIndent; style.tailIndent = -min(125, columnWidth * 0.20)
-            case .dialogue: style.headIndent = min(105, columnWidth * 0.17); style.firstLineHeadIndent = style.headIndent; style.tailIndent = -style.headIndent
+            case .dialogue: applyDialogueIndent(to: style, columnWidth: columnWidth)
             case .transition: style.alignment = .right
             case .centred: style.alignment = .center
             default: break
@@ -485,7 +492,27 @@ struct ScreenplayEditor: NSViewRepresentable {
             return text.paragraphRange(for: NSRange(location: min(textView.selectedRange().location, text.length), length: 0)).location
         }
 
-        /// New text takes the style of its line; an empty line starts from the base style.
+        private func pendingDialogueStart(in textView: NSTextView) -> Int? {
+            let text = textView.string as NSString
+            let caret = textView.selectedRange()
+            guard caret.length == 0, caret.location > 0, caret.location <= text.length else { return nil }
+            var start = 0, contentsEnd = 0
+            text.getLineStart(&start, end: nil, contentsEnd: &contentsEnd, for: caret)
+            guard start == caret.location, start == contentsEnd else { return nil }
+            var previousStart = 0
+            text.getLineStart(&previousStart, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: start - 1, length: 0))
+            let cue = text.substring(with: NSRange(location: previousStart, length: contentsEnd - previousStart))
+                .trimmingCharacters(in: .whitespaces)
+            return FountainParser.isCharacterCue(cue) ? start : nil
+        }
+
+        private func applyDialogueIndent(to style: NSMutableParagraphStyle, columnWidth: CGFloat) {
+            style.headIndent = min(105, columnWidth * 0.17)
+            style.firstLineHeadIndent = style.headIndent
+            style.tailIndent = -style.headIndent
+        }
+
+        /// Empty lines after a cue or parenthetical start with dialogue typing attributes.
         private func refreshTypingAttributes() {
             guard let textView, let storage = textView.textStorage else { return }
             let text = storage.string as NSString
@@ -493,8 +520,16 @@ struct ScreenplayEditor: NSViewRepresentable {
             var start = 0, end = 0, contentsEnd = 0
             text.getParagraphStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: caret, length: 0))
             let reference = caret > start ? caret - 1 : contentsEnd > start ? start : nil
+            let style = baseParagraphStyle
+            if !parent.sourceMode, reference == nil, start > 0 {
+                let previous = text.paragraphRange(for: NSRange(location: start - 1, length: 0))
+                let kind = styledScreenplay?.elements.last { $0.range.location == previous.location }?.kind
+                if kind == .character || kind == .parenthetical {
+                    applyDialogueIndent(to: style, columnWidth: configuration.width)
+                }
+            }
             let attributes = reference.map { storage.attributes(at: $0, effectiveRange: nil) }
-                ?? [.font: parent.resolvedFont, .foregroundColor: NSColor.textColor, .paragraphStyle: baseParagraphStyle]
+                ?? [.font: parent.resolvedFont, .foregroundColor: NSColor.textColor, .paragraphStyle: style]
             textView.typingAttributes = Self.typingAttributes(from: attributes)
         }
 
