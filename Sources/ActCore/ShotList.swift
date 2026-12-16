@@ -4,14 +4,16 @@ import CryptoKit
 public struct Shot: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var sceneID: String
+    public var title: String?
     public var framing: String
     public var action: String
     public var cameraMovement: String
     public var rationale: String
 
-    public init(id: UUID = UUID(), sceneID: String, framing: String = "", action: String = "", cameraMovement: String = "", rationale: String = "") {
+    public init(id: UUID = UUID(), sceneID: String, framing: String = "", action: String = "", cameraMovement: String = "", rationale: String = "", title: String? = nil) {
         self.id = id
         self.sceneID = sceneID
+        self.title = title
         self.framing = framing
         self.action = action
         self.cameraMovement = cameraMovement

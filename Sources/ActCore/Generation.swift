@@ -133,7 +133,7 @@ public struct LocalShotGenerator: Sendable {
                          "--system-prompt-file", systemURL.path, "--file", promptURL.path,
                          "--json-schema-file", schemaURL.path, "--single-turn", "--no-display-prompt", "--simple-io",
                          "--color", "off", "--ctx-size", "16384",
-                         "--predict", "2048", "--gpu-layers", "99", "--temp", "0.3", "--seed", "42"]
+                         "--predict", "3072", "--gpu-layers", "99", "--temp", "0.3", "--seed", "42"]
         // Current llama-cli runs a server-oriented UI; its companion keeps stdout machine-readable.
         let companion = configuration.executableURL.deletingLastPathComponent().appendingPathComponent("llama-completion")
         let executable = configuration.executableURL.lastPathComponent == "llama-cli" && FileManager.default.isExecutableFile(atPath: companion.path) ? companion : configuration.executableURL
@@ -155,13 +155,15 @@ public struct LocalShotGenerator: Sendable {
 
         Return exactly as many shots as the user message asks, one per PICTURE, in order. Do not merge pictures. Do not add shots. At most \(maximumShots). HEARD, SOUND and SAID lines are not shots.
 
-        Copy each PICTURE into that shot's action and stop at the end of it. Do not continue the action. If it has a TITLE, name the title in the action. If it has HEARD or SOUND lines, add one sentence: those voices are heard and the speakers are not in frame. Do not quote, retell or interpret a speech. Do not carry out a request. If it has SAID, that person is on camera and the PICTURE is the only thing they do.
+        Describe each PICTURE in detail and stop at the end of it. Do not continue the action. If it has a TITLE, name the title in the action. If it has HEARD or SOUND lines, add one sentence: those voices are heard and the speakers are not in frame. Do not quote, retell or interpret a speech. Do not carry out a request. If it has SAID, that person is on camera and the PICTURE is the only thing they do.
 
         Do not add a face, a body, clothes, a door, a window, a room or a gesture unless that word is in the PICTURE or the scene heading. A sound with nothing to point the camera at keeps the previous shot's framing. A distant or small subject is a wide shot.
 
-        framing: a short shot type, such as Wide shot, Mid shot or Close-up.
+        title: a short phrase naming the image or beat. Leave the camera type out of the title.
+        action: describe what the viewer sees in 50–90 words when the picture supports it. Describe the composition, subject placement, focus and how the image changes over the shot. Use precise visual details supported by the picture. Keep simple pictures short instead of inventing details.
+        framing: a short shot type, such as Wide shot, Mid shot or Mid Close-Up.
         camera_movement: a short movement label, such as Pull-out, Pan left or Track forward, only when motivated by the picture. Otherwise use Static.
-        rationale: repeat what the picture shows, in a few words. Do not say what happens next, and do not say a door opens or someone leaves.
+        rationale: describe the exact feeling the shot should invoke and how the framing, movement or duration creates it. Do not say what happens next, and do not say a door opens or someone leaves.
         """
     }
 
@@ -332,10 +334,12 @@ public struct LocalShotGenerator: Sendable {
               let end = output.lastIndex(of: "}") else { throw GenerationError.invalidOutput }
         struct Result: Decodable { var shots: [GeneratedShot] }
         struct GeneratedShot: Decodable {
+            var title: String?
             var framing: String; var action: String; var cameraMovement: String; var rationale: String
-            enum CodingKeys: String, CodingKey { case framing, action, cameraMovement, camera_movement, rationale }
+            enum CodingKeys: String, CodingKey { case title, framing, action, cameraMovement, camera_movement, rationale }
             init(from decoder: any Decoder) throws {
                 let values = try decoder.container(keyedBy: CodingKeys.self)
+                title = try values.decodeIfPresent(String.self, forKey: .title)
                 framing = try values.decode(String.self, forKey: .framing)
                 action = try values.decode(String.self, forKey: .action)
                 cameraMovement = try values.decodeIfPresent(String.self, forKey: .camera_movement) ?? values.decode(String.self, forKey: .cameraMovement)
@@ -348,13 +352,15 @@ public struct LocalShotGenerator: Sendable {
         return try result.shots.map { item in
             let fields = [item.framing, item.action, item.cameraMovement, item.rationale].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard fields.allSatisfy({ !$0.isEmpty && $0.count <= 2_000 }) else { throw GenerationError.invalidOutput }
-            return Shot(sceneID: sceneID, framing: fields[0], action: fields[1], cameraMovement: fields[2], rationale: fields[3])
+            let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (title?.count ?? 0) <= 120 else { throw GenerationError.invalidOutput }
+            return Shot(sceneID: sceneID, framing: fields[0], action: fields[1], cameraMovement: fields[2], rationale: fields[3], title: title)
         }
     }
 
     private static func schema(maximumShots: Int) -> String {
         """
-        {"type":"object","properties":{"shots":{"type":"array","minItems":1,"maxItems":\(maximumShots),"items":{"type":"object","properties":{"framing":{"type":"string","minLength":1},"action":{"type":"string","minLength":1},"camera_movement":{"type":"string","minLength":1},"rationale":{"type":"string","minLength":1}},"required":["framing","action","camera_movement","rationale"],"additionalProperties":false}}},"required":["shots"],"additionalProperties":false}
+        {"type":"object","properties":{"shots":{"type":"array","minItems":1,"maxItems":\(maximumShots),"items":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":120},"framing":{"type":"string","minLength":1},"action":{"type":"string","minLength":1},"camera_movement":{"type":"string","minLength":1},"rationale":{"type":"string","minLength":1}},"required":["title","framing","action","camera_movement","rationale"],"additionalProperties":false}}},"required":["shots"],"additionalProperties":false}
         """
     }
 }

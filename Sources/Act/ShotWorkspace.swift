@@ -301,6 +301,7 @@ struct ShotWorkspace: View {
     @ObservedObject var document: FountainDocument
     @ObservedObject private var model: ShotWorkspaceModel
     @State private var showingSetup = false
+    @State private var editingShots = false
     @State private var blockingSceneID: String?
     @State private var untitledIdentity = UUID().uuidString
     init(document: FountainDocument) {
@@ -310,7 +311,7 @@ struct ShotWorkspace: View {
 
     private var screenplay: FountainScreenplay { document.screenplay }
     private var scenes: [FountainScene] { screenplay.scenes }
-    private var scene: FountainScene? { scenes.first { $0.id == model.selectedSceneID } ?? scenes.first }
+    private var scene: FountainScene? { model.selectedSceneID.isEmpty ? scenes.first : scenes.first { $0.id == model.selectedSceneID } }
     private var anchors: [SceneAnchor] { scenes.map { SceneAnchor(id: $0.id, heading: $0.heading, text: $0.text) } }
     private var visibleShots: [Shot] { model.list.shots.filter { $0.sceneID == scene?.id } }
     private var orphanedShots: [Shot] { model.list.shots.filter { shot in !scenes.contains { $0.id == shot.sceneID } } }
@@ -318,10 +319,10 @@ struct ShotWorkspace: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
-                    Text(L10n.string("Scene", table: "Shots")).tag("")
-                    ForEach(scenes, id: \.id) { scene in Text(scene.numberedHeading).tag(scene.id) }
-                }.labelsHidden().frame(maxWidth: 420)
+                Button(editingShots ? "Read shots" : "Edit shots", systemImage: editingShots ? "doc.richtext" : "pencil") {
+                    editingShots.toggle()
+                }
+                .disabled(model.list.shots.isEmpty || model.isGenerating)
                 if model.isDirty {
                     Circle().fill(.secondary).frame(width: 5, height: 5)
                         .help(L10n.string("Unsaved shot-list changes", table: "Shots")).accessibilityLabel(L10n.string("Unsaved shot-list changes", table: "Shots"))
@@ -341,7 +342,10 @@ struct ShotWorkspace: View {
                     }.disabled(scene == nil)
                 }
                 Button {
-                    if let scene { model.addShot(anchor: SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)) }
+                    if let scene {
+                        model.addShot(anchor: SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text))
+                        editingShots = true
+                    }
                 } label: { Image(systemName: "plus") }
                 .disabled(scene == nil || model.isGenerating).help(L10n.string("Add shot", table: "Shots")).accessibilityLabel(L10n.string("Add shot", table: "Shots"))
                 Menu {
@@ -354,48 +358,68 @@ struct ShotWorkspace: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel(L10n.string("Shot list actions", table: "Shots"))
             }.padding(.horizontal, 28).padding(.vertical, 16)
+                .background(.bar)
+            Divider()
             if let scene, model.list.shots.contains(where: { $0.sceneID == scene.id }), model.list.linkState(for: scene.id, currentScenes: anchors) == .changed {
                 Label(L10n.string("Scene changed. Review these shots.", table: "Shots"), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, 28).padding(.bottom, 12)
             }
-            if scenes.isEmpty && orphanedShots.isEmpty {
+            if !editingShots {
+                ShotMarkdownReader(list: model.list, scenes: scenes, selection: $model.selectedSceneID)
+            } else if scenes.isEmpty && orphanedShots.isEmpty {
                 emptyState(L10n.string("Add a scene to your screenplay.", table: "Shots"))
             } else if visibleShots.isEmpty && orphanedShots.isEmpty {
                 emptyState(L10n.string("No shots yet.", table: "Shots"))
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach($model.list.shots) { $shot in
-                            if shot.sceneID == scene?.id {
-                                ShotRow(shot: $shot, number: (visibleShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
-                                StoryboardImageStrip(document: document, shotID: shot.id)
-                                    .disabled(model.isGenerating)
-                                Divider().padding(.leading, 48)
-                            }
+                VStack(spacing: 0) {
+                    Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
+                        ForEach(scenes, id: \.id) { scene in Text(scene.numberedHeading).tag(scene.id) }
+                        ForEach(model.list.anchors.filter { anchor in !scenes.contains { $0.id == anchor.id } }) { anchor in
+                            Text(anchor.heading).tag(anchor.id)
                         }
-                        if !orphanedShots.isEmpty {
-                            Text(L10n.string("Unlinked shots", table: "Shots")).font(.callout).foregroundStyle(.secondary).padding(.top, 24)
+                    }.frame(maxWidth: 420).padding(.bottom, 8)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach($model.list.shots) { $shot in
-                                if !scenes.contains(where: { $0.id == shot.sceneID }) {
-                                    Text(model.list.anchors.first(where: { $0.id == shot.sceneID })?.heading ?? L10n.string("Scene missing", table: "Shots"))
-                                        .font(.caption).foregroundStyle(.secondary).padding(.top, 12)
-                                    ShotRow(shot: $shot, number: (orphanedShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
+                                if shot.sceneID == scene?.id {
+                                    ShotRow(shot: $shot, number: (visibleShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
+                                    StoryboardImageStrip(document: document, shotID: shot.id)
                                         .disabled(model.isGenerating)
+                                    Divider().padding(.leading, 48)
                                 }
                             }
-                        }
-                    }.frame(maxWidth: 760).padding(.horizontal, 32).padding(.bottom, 32)
-                        .frame(maxWidth: .infinity)
+                            if !orphanedShots.isEmpty {
+                                Text(L10n.string("Unlinked shots", table: "Shots")).font(.callout).foregroundStyle(.secondary).padding(.top, 24)
+                                ForEach($model.list.shots) { $shot in
+                                    if !scenes.contains(where: { $0.id == shot.sceneID }) {
+                                        Text(model.list.anchors.first(where: { $0.id == shot.sceneID })?.heading ?? L10n.string("Scene missing", table: "Shots"))
+                                            .font(.caption).foregroundStyle(.secondary).padding(.top, 12)
+                                        ShotRow(shot: $shot, number: (orphanedShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
+                                            .disabled(model.isGenerating)
+                                    }
+                                }
+                            }
+                        }.frame(maxWidth: 760).padding(.horizontal, 32).padding(.bottom, 32)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onAppear {
             model.prepare(source: document.source, name: document.fileURL?.deletingPathExtension().lastPathComponent, identity: document.fileURL?.path ?? "untitled:" + untitledIdentity)
-            if model.selectedSceneID.isEmpty { model.selectedSceneID = scenes.first?.id ?? "" }
+            if model.selectedSceneID.isEmpty { model.selectedSceneID = scenes.first?.id ?? model.list.anchors.first?.id ?? "" }
+        }
+        .onChange(of: model.list.shots.isEmpty) { _, empty in
+            if empty { editingShots = false }
+        }
+        .onChange(of: model.isGenerating) { _, generating in
+            if generating { editingShots = false }
         }
         .onChange(of: scenes.map(\.id)) { _, ids in
-            if !ids.contains(model.selectedSceneID) { model.selectedSceneID = ids.first ?? "" }
+            if !ids.contains(model.selectedSceneID), !model.list.anchors.contains(where: { $0.id == model.selectedSceneID }) {
+                model.selectedSceneID = ids.first ?? ""
+            }
         }
         .alert(L10n.string("Shot list", table: "Shots"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button(L10n.string("OK", table: "Shots")) { model.error = nil } } message: { Text(model.error ?? "") }
         .sheet(isPresented: $showingSetup) { setupView }
@@ -455,6 +479,8 @@ private struct ShotRow: View {
             Text(String(format: "%02d", number))
                 .font(.system(size: 13, design: .monospaced)).foregroundStyle(.tertiary).frame(width: 32).padding(.top, 3)
             VStack(alignment: .leading, spacing: 10) {
+                TextField("Shot title", text: Binding(get: { shot.title ?? "" }, set: { shot.title = $0.isEmpty ? nil : $0 }))
+                    .textFieldStyle(.plain).font(.headline)
                 TextField(L10n.string("Framing", table: "Shots"), text: $shot.framing)
                     .font(.custom("Courier-Bold", size: 15)).textFieldStyle(.plain).accessibilityLabel(L10n.format("Shot %d framing", number, table: "Shots"))
                 TextField(L10n.string("Action", table: "Shots"), text: $shot.action, axis: .vertical)

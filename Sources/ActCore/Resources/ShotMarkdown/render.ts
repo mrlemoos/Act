@@ -8,22 +8,22 @@ function renderShotMarkdown(documentJSON = "") {
         })
         .replace(/[\\`*_{}\[\]#|]/gu, "\\$&");
 
-    const sections = ["# Shots"];
+    const sections = [];
     for (const { id, heading } of anchors) {
         const entries = [];
-        for (const { sceneID, framing, cameraMovement, action, rationale } of shots) {
+        for (const { sceneID, framing, cameraMovement, title, action, rationale } of shots) {
             if (sceneID !== id) continue;
 
             const size = framing.trim();
             const movement = cameraMovement.trim();
             const stationary = /^(?:static|locked[- ]off|fixed|none)[.!]?$/iu.test(movement);
             const prefix = [size, stationary ? "" : movement].filter(Boolean).join(" ") || movement || "Shot";
-            const marker = `${entries.length + 1}. `;
-            const note = rationale.trim();
-            const notes = note && note !== action.trim() ? `\n\n${" ".repeat(marker.length)}${inline(note)}` : "";
-            entries.push(`${marker}**${inline(prefix)}**. ${inline(action)}`.trimEnd() + notes);
+            const heading = inline(title ?? "") || `Shot ${entries.length + 1}`;
+            const details = [action.trim(), rationale.trim()].filter(Boolean);
+            const paragraph = inline([...new Set(details)].join(" "));
+            entries.push(`## ${inline(prefix)}\n\n### ${heading}` + (paragraph ? `\n\n${paragraph}` : ""));
         }
-        if (entries.length) sections.push(`## ${inline(heading)}\n\n${entries.join("\n")}`);
+        if (entries.length) sections.push(`# ${inline(heading)}\n\n${entries.join("\n\n")}`);
     }
-    return sections.join("\n\n") + "\n";
+    return sections.length ? sections.join("\n\n") + "\n" : "";
 }

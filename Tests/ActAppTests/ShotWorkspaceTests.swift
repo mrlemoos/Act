@@ -131,7 +131,7 @@ struct ShotWorkspaceTests {
         let runtime = folder.appendingPathComponent("llama-completion")
         let fixture = """
         #!/bin/sh
-        printf '%s' '{"shots":[{"framing":"Mid shot","action":"Mara waits.","camera_movement":"Pull-out","rationale":"Reveal the kitchen."}]}'
+        printf '%s' '{"shots":[{"title":"Mara at the table","framing":"Mid shot","action":"Mara waits at the table as the kitchen comes into view.","camera_movement":"Pull-out","rationale":"The widening frame makes her feel isolated."}]}'
         """
         try fixture.write(to: runtime, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: runtime.path)
@@ -152,8 +152,16 @@ struct ShotWorkspaceTests {
         }
         try #require(model.error == nil, "\(model.error ?? "")")
         let markdown = try String(contentsOf: folder.appendingPathComponent("Kitchen.shots.md"), encoding: .utf8)
-        #expect(markdown.contains("## INT. KITCHEN - DAWN"))
-        #expect(markdown.contains("1. **Mid shot Pull-out**. Mara waits."))
+        #expect(markdown == """
+        # INT. KITCHEN - DAWN
+
+        ## Mid shot Pull-out
+
+        ### Mara at the table
+
+        Mara waits at the table as the kitchen comes into view. The widening frame makes her feel isolated.
+
+        """)
         #expect(try String(contentsOf: screenplay, encoding: .utf8) == source)
     }
 
