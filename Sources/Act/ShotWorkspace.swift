@@ -190,7 +190,7 @@ final class ShotWorkspaceModel: ObservableObject {
         }
     }
 
-    func generate(scene: FountainScene, source: String) {
+    func generate(scene: FountainScene, source: String, screenplayURL: URL? = nil) {
         guard !isGenerating, !isDownloading else { return }
         guard let executableURL, let modelURL else { error = L10n.string("Choose a local runtime and model first.", table: "Shots"); return }
         let anchor = SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)
@@ -210,12 +210,44 @@ final class ShotWorkspaceModel: ObservableObject {
                 let shots = try await LocalShotGenerator().generate(sceneID: scene.id, heading: scene.heading, source: scene.text, configuration: .init(executableURL: executableURL, modelURL: modelURL), context: FountainContext(source: source))
                 try Task.checkCancellation()
                 guard screenplayFingerprint == SceneAnchor.digest(source) else { throw FountainContextError.conflict }
-                try list.replaceShots(for: anchor, with: shots)
-                list.sourceFingerprint = SceneAnchor.digest(source)
+                let previous = list
+                var generated = list
+                try generated.replaceShots(for: anchor, with: shots)
+                generated.sourceFingerprint = SceneAnchor.digest(source)
+                list = generated
                 status = L10n.format(shots.count == 1 ? "Generated %d shot. Review and edit before saving." : "Generated %d shots. Review and edit before saving.", shots.count, table: "Shots")
+                do {
+                    if let url = try saveGeneratedMarkdown(generated, previous: previous, screenplayURL: screenplayURL) {
+                        status = L10n.format("Saved %@", url.lastPathComponent, table: "Shots")
+                    }
+                } catch { self.error = error.localizedDescription }
             } catch is CancellationError { status = L10n.string("Generation cancelled. Existing shots preserved.", table: "Shots") }
             catch { self.error = error.localizedDescription; status = L10n.string("Generation failed. Existing shots preserved. Retry when ready.", table: "Shots") }
         }
+    }
+
+    private func saveGeneratedMarkdown(_ generated: ShotListDocument, previous: ShotListDocument, screenplayURL: URL?) throws -> URL? {
+        let data = try ShotMarkdown.data(for: generated)
+        let destination = screenplayURL?.deletingPathExtension().appendingPathExtension(ShotMarkdown.contentTypeExtension)
+        if let destination {
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                try data.write(to: destination, options: [.withoutOverwriting])
+                return destination
+            }
+            if try Data(contentsOf: destination) == ShotMarkdown.data(for: previous) {
+                try data.write(to: destination, options: .atomic)
+                return destination
+            }
+        }
+
+        let panel = NSSavePanel()
+        panel.title = L10n.string("Save shot list", table: "Shots")
+        panel.directoryURL = destination?.deletingLastPathComponent()
+        panel.nameFieldStringValue = destination?.lastPathComponent ?? "\(generated.screenplayName ?? "Untitled").shots.md"
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        try data.write(to: url, options: .atomic)
+        return url
     }
 
     func cancel() { task?.cancel() }
@@ -305,7 +337,7 @@ struct ShotWorkspace: View {
                 } else {
                     Button(L10n.string("Generate", table: "Shots")) {
                         if model.modelURL == nil || model.executableURL == nil { showingSetup = true }
-                        else if let scene { model.generate(scene: scene, source: document.source) }
+                        else if let scene { model.generate(scene: scene, source: document.source, screenplayURL: document.fileURL) }
                     }.disabled(scene == nil)
                 }
                 Button {

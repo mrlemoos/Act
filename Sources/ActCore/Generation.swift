@@ -159,8 +159,8 @@ public struct LocalShotGenerator: Sendable {
 
         Do not add a face, a body, clothes, a door, a window, a room or a gesture unless that word is in the PICTURE or the scene heading. A sound with nothing to point the camera at keeps the previous shot's framing. A distant or small subject is a wide shot.
 
-        framing: the shot size and the subject of that picture.
-        camera_movement: Static.
+        framing: a short shot type, such as Wide shot, Mid shot or Close-up.
+        camera_movement: a short movement label, such as Pull-out, Pan left or Track forward, only when motivated by the picture. Otherwise use Static.
         rationale: repeat what the picture shows, in a few words. Do not say what happens next, and do not say a door opens or someone leaves.
         """
     }

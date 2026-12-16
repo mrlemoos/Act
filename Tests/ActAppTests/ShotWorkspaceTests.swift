@@ -118,6 +118,45 @@ struct ShotWorkspaceTests {
         #expect(!model.isDirty)
     }
 
+    @Test("Generate writes a Markdown shot list beside the screenplay")
+    func generateWritesMarkdown() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let source = "INT. KITCHEN - DAWN\n\nMara waits.\n"
+        let scene = try #require(FountainParser.parse(source).scenes.first)
+        let screenplay = folder.appendingPathComponent("Kitchen.fountain")
+        try source.write(to: screenplay, atomically: true, encoding: .utf8)
+        let runtime = folder.appendingPathComponent("llama-completion")
+        let fixture = """
+        #!/bin/sh
+        printf '%s' '{"shots":[{"framing":"Mid shot","action":"Mara waits.","camera_movement":"Pull-out","rationale":"Reveal the kitchen."}]}'
+        """
+        try fixture.write(to: runtime, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: runtime.path)
+        let modelFile = folder.appendingPathComponent("model.gguf")
+        try Data("GGUF".utf8).write(to: modelFile)
+
+        let model = ShotWorkspaceModel()
+        model.automationRecoveryDirectory = folder.appendingPathComponent("Recovery")
+        model.prepare(source: source, name: "Kitchen", identity: screenplay.path)
+        model.executableURL = runtime
+        model.modelURL = modelFile
+        model.generate(scene: scene, source: source, screenplayURL: screenplay)
+
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while model.isGenerating, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(model.error == nil, "\(model.error ?? "")")
+        let markdown = try String(contentsOf: folder.appendingPathComponent("Kitchen.shots.md"), encoding: .utf8)
+        #expect(markdown.contains("## INT. KITCHEN - DAWN"))
+        #expect(markdown.contains("1. **Mid shot Pull-out**. Mara waits."))
+        #expect(try String(contentsOf: screenplay, encoding: .utf8) == source)
+    }
+
     @Test("Generation cannot start another operation while downloading or generating")
     func generationDoesNotReenterBusyWorkspace() throws {
         let source = "INT. KITCHEN - DAWN\n\nMara waits.\n"
