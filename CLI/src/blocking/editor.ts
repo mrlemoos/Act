@@ -1,7 +1,7 @@
 import { BlockingWorkspace, copy, decodePlan, encodePlan, restoreSession, stale, clamp, validateScene, type Plan, type Point, type Reference } from './model';
 import { renderPlan, escape, actorPosition, actorFacing, facingHandle } from './render';
 
-type Context = { scene: unknown; runtime: string | null; model: string | null; recovery: string | null; initialError?: string };
+type Context = { scene: unknown; runtime: string | null; model: string | null; recovery: string | null; initialError?: string; shotID?: string };
 type Host = { messageHandlers: { blocking: { postMessage(value: unknown): void } } };
 declare global { interface Window { webkit?: Host; blocking: { start(context: Context): void; update(scene: unknown): void; invalidate(message: string): void; reply(id: string, value: unknown, error?: string): void } } }
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -9,6 +9,7 @@ const button = (id: string) => element<HTMLButtonElement>(id);
 let workspace: BlockingWorkspace;
 let configuration: Context;
 let selectedShot = '', selected = '', showReference = true, actorScope = 'shot';
+let requestedShot: string | undefined;
 let busy = false;
 let referencesOpen = false;
 let activeGeneration = 0;
@@ -35,6 +36,11 @@ function displayPlan(): Plan | null { return workspace?.visible ?? null; }
 function overlay(plan: Plan) { return plan.layout.overlays.find(o => o.shotID === selectedShot); }
 function chooseShot(): void {
   const shots = displayPlan()?.scene.shots ?? workspace.scene.shots;
+  const requested = requestedShot && shots.find(shot => shot.id.toLowerCase() === requestedShot);
+  if (requested) {
+    selectedShot = requested.id;
+    requestedShot = undefined;
+  }
   if (!shots.some(s => s.id === selectedShot)) selectedShot = shots[0]?.id ?? '';
 }
 function render(): void {
@@ -47,7 +53,7 @@ function render(): void {
   shotSelect.value = selectedShot;
   const isStale = plan ? stale(plan, workspace.scene) : false;
   const conflicts = plan?.layout.overlays.filter(o => o.warning).length ?? 0;
-  element('notice').textContent = isStale ? 'Scene or shot list changed. This plan retains its original shot associations. Review it and explicitly regenerate when ready.' : workspace.session.draft ? 'Draft proposal. Review inferred geography and camera directions before accepting.' : '';
+  element('notice').textContent = requestedShot && isStale && !workspace.session.draft ? 'This shot is missing from the saved plan. Regenerate to plan it.' : isStale ? 'Scene or shot list changed. This plan retains its original shot associations. Review it and explicitly regenerate when ready.' : workspace.session.draft ? 'Draft proposal. Review inferred geography and camera directions before accepting.' : '';
   if (conflicts) element('notice').textContent += ` ${conflicts} shot direction${conflicts === 1 ? '' : 's'} need review.`;
   element('progress').textContent = busy ? 'Planning locally…' : workspace.session.dirty ? 'Unsaved plan' : '';
   button('generate').disabled = busy || !!workspace.session.draft || !workspace.scene.shots.length;
@@ -296,7 +302,7 @@ button('reference').addEventListener('click', () => attempt(async () => {
 button('done').addEventListener('click', () => attempt(async () => { await host('done'); }));
 button('undo').addEventListener('click', () => { workspace.undo(); changed(); });
 button('redo').addEventListener('click', () => { workspace.redo(); changed(); });
-element('shot').addEventListener('change', event => { selectedShot = (event.target as HTMLSelectElement).value; selected = ''; render(); });
+element('shot').addEventListener('change', event => { requestedShot = undefined; selectedShot = (event.target as HTMLSelectElement).value; selected = ''; render(); });
 element('underlay').addEventListener('change', event => { showReference = (event.target as HTMLInputElement).checked; paint(); });
 document.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
@@ -321,6 +327,7 @@ button('exportPNG').addEventListener('click', () => attempt(() => exportImage('p
 button('exportPDF').addEventListener('click', () => attempt(() => exportImage('pdf')));
 window.blocking = {
   start(context) {
+    requestedShot = context.shotID?.toLowerCase();
     attempt(() => {
       configuration = context; workspace = new BlockingWorkspace(validateScene(context.scene));
       if (context.recovery) { try { workspace.session = restoreSession(context.recovery, workspace.scene.sceneID); } catch (e) { error(new Error(`Could not restore blocking plan: ${e instanceof Error ? e.message : String(e)}`)); } }

@@ -54,12 +54,14 @@ struct BlockingPlanTests {
         let scene = try #require(document.screenplay.scenes.first)
         let anchor = SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)
         let shot = Shot(sceneID: scene.id, framing: "Wide", action: "Mara waits beside the table.", cameraMovement: "Static")
+        let secondShot = Shot(sceneID: scene.id, framing: "Mid shot", action: "Mara waits.", cameraMovement: "Static")
         let model = document.shotWorkspace
         model.automationRecoveryDirectory = root
-        model.list = ShotListDocument(source: source, anchors: [anchor], shots: [shot])
+        model.list = ShotListDocument(source: source, anchors: [anchor], shots: [shot, secondShot])
         let originalShots = try ShotListStore.data(for: model.list)
         let geography: [String: Any] = ["items": [["kind": "actor", "label": "Mara", "x": 400, "y": 200, "width": 30, "height": 30]], "notes": "Proposed geography."]
-        let cameras: [String: Any] = ["S1": ["camera": ["x": 100, "y": 450], "target": ["x": 415, "y": 215], "cameraEnd": NSNull(), "actors": [:], "warning": ""]]
+        let camera: [String: Any] = ["camera": ["x": 100, "y": 450], "target": ["x": 415, "y": 215], "cameraEnd": NSNull(), "actors": [:], "warning": ""]
+        let cameras = ["S1": camera, "S2": camera]
         let first = root.appendingPathComponent("geography.json"), second = root.appendingPathComponent("overlays.json")
         try JSONSerialization.data(withJSONObject: geography).write(to: first)
         try JSONSerialization.data(withJSONObject: cameras).write(to: second)
@@ -82,7 +84,7 @@ struct BlockingPlanTests {
         let helper = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(".build/act-blocking")
         #expect(FileManager.default.isExecutableFile(atPath: helper.path), "Build helpers with zsh scripts/build-cli.sh first")
         let url = try #require(BlockingPlanResources.editorURL)
-        let bridge = BlockingPlanBridge(document: document, shots: model, sceneID: scene.id, recoveryDirectory: root, helperURL: helper, close: {})
+        let bridge = BlockingPlanBridge(document: document, shots: model, sceneID: scene.id, shotID: secondShot.id, recoveryDirectory: root, helperURL: helper, close: {})
         let configuration = WKWebViewConfiguration()
         let panels = FilePanelFixture(bridge: bridge)
         configuration.userContentController.add(panels, name: "blocking")
@@ -92,7 +94,8 @@ struct BlockingPlanTests {
         window.contentView = view
         defer { bridge.cancel(); view.configuration.userContentController.removeScriptMessageHandler(forName: "blocking"); window.contentView = nil; window.orderOut(nil) }
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        try await wait(view, until: "document.getElementById('shot')?.options.length === 1")
+        let secondShotSelected = "document.getElementById('shot')?.selectedIndex === 1"
+        try await wait(view, until: secondShotSelected)
         try await view.evaluateJavaScript("document.getElementById('generate').click()")
         try await wait(view, until: "!!document.getElementById('accept')")
         #expect(try await view.evaluateJavaScript("document.getElementById('notice').textContent.includes('Draft proposal')") as? Bool == true)
@@ -131,7 +134,7 @@ struct BlockingPlanTests {
         #expect(session["plan"] is [String: Any])
         #expect(session["draft"] is NSNull)
         // A newly created native host must restore the edited accepted plan.
-        let reopenedBridge = BlockingPlanBridge(document: document, shots: model, sceneID: scene.id, recoveryDirectory: root, helperURL: helper, close: {})
+        let reopenedBridge = BlockingPlanBridge(document: document, shots: model, sceneID: scene.id, shotID: secondShot.id, recoveryDirectory: root, helperURL: helper, close: {})
         let reopenedConfiguration = WKWebViewConfiguration()
         reopenedConfiguration.userContentController.add(reopenedBridge, name: "blocking")
         let reopened = WKWebView(frame: view.frame, configuration: reopenedConfiguration)
@@ -141,6 +144,7 @@ struct BlockingPlanTests {
         reopened.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         try await wait(reopened, until: "document.querySelector('[data-key=\"item:actor-1\"] > g')?.getAttribute('transform') === 'translate(416 215)'")
         #expect(try await reopened.evaluateJavaScript("document.querySelector('[data-key=\"item:actor-1\"] g[transform=\"rotate(90)\"]') !== null") as? Bool == true)
+        #expect(try await reopened.evaluateJavaScript(secondShotSelected) as? Bool == true)
         #expect(document.source == source)
 
     }

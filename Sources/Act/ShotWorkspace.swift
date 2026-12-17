@@ -240,10 +240,23 @@ final class ShotWorkspaceModel: ObservableObject {
             }
         }
 
+        return try saveMarkdown(data, suggestedURL: destination)
+    }
+
+    func exportMarkdown(screenplayURL: URL?) {
+        do {
+            let destination = screenplayURL?.deletingPathExtension().appendingPathExtension(ShotMarkdown.contentTypeExtension)
+            if let url = try saveMarkdown(ShotMarkdown.data(for: list), suggestedURL: destination) {
+                status = L10n.format("Saved %@", url.lastPathComponent, table: "Shots")
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func saveMarkdown(_ data: Data, suggestedURL destination: URL?) throws -> URL? {
         let panel = NSSavePanel()
         panel.title = L10n.string("Save shot list", table: "Shots")
         panel.directoryURL = destination?.deletingLastPathComponent()
-        panel.nameFieldStringValue = destination?.lastPathComponent ?? "\(generated.screenplayName ?? "Untitled").shots.md"
+        panel.nameFieldStringValue = destination?.lastPathComponent ?? "\(list.screenplayName ?? "Untitled").shots.md"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         try data.write(to: url, options: .atomic)
@@ -302,7 +315,13 @@ struct ShotWorkspace: View {
     @ObservedObject private var model: ShotWorkspaceModel
     @State private var showingSetup = false
     @State private var editingShots = false
-    @State private var blockingSceneID: String?
+    private struct BlockingTarget: Identifiable {
+        let sceneID: String
+        let shotID: UUID
+        var id: UUID { shotID }
+    }
+
+    @State private var blockingTarget: BlockingTarget?
     @State private var untitledIdentity = UUID().uuidString
     init(document: FountainDocument) {
         self.document = document
@@ -313,8 +332,6 @@ struct ShotWorkspace: View {
     private var scenes: [FountainScene] { screenplay.scenes }
     private var scene: FountainScene? { model.selectedSceneID.isEmpty ? scenes.first : scenes.first { $0.id == model.selectedSceneID } }
     private var anchors: [SceneAnchor] { scenes.map { SceneAnchor(id: $0.id, heading: $0.heading, text: $0.text) } }
-    private var visibleShots: [Shot] { model.list.shots.filter { $0.sceneID == scene?.id } }
-    private var orphanedShots: [Shot] { model.list.shots.filter { shot in !scenes.contains { $0.id == shot.sceneID } } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -328,9 +345,19 @@ struct ShotWorkspace: View {
                         .help(L10n.string("Unsaved shot-list changes", table: "Shots")).accessibilityLabel(L10n.string("Unsaved shot-list changes", table: "Shots"))
                 }
                 Spacer()
-                Button("Blocking plan…") { blockingSceneID = scene?.id }
-                    .disabled(scene == nil || visibleShots.isEmpty || model.isGenerating)
-                    .help("Plan actor and camera positions for this scene’s shots")
+                if !scenes.isEmpty {
+                    Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
+                        ForEach(scenes, id: \.id) { scene in
+                            Text(scene.numberedHeading).tag(scene.id)
+                        }
+                        if let anchor = model.list.anchors.first(where: { $0.id == model.selectedSceneID }), scene == nil {
+                            Text(anchor.heading).tag(anchor.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 250)
+                    .help("Scene for shot generation and manual additions")
+                }
                 if model.isGenerating || model.isDownloading {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel(model.isGenerating ? L10n.string("Generating shots", table: "Shots") : L10n.string("Downloading model", table: "Shots"))
@@ -352,6 +379,8 @@ struct ShotWorkspace: View {
                     Button(L10n.string("Open shot list…", table: "Shots")) { model.open() }
                     Button(L10n.string("Save shot list", table: "Shots")) { model.save() }
                     Button(L10n.string("Save copy…", table: "Shots")) { model.save(asCopy: true) }
+                    Button("Save Markdown…") { model.exportMarkdown(screenplayURL: document.fileURL) }
+                        .disabled(model.list.shots.isEmpty)
                     Divider()
                     Button(L10n.string("Local AI…", table: "Shots")) { showingSetup = true }
                 } label: { Image(systemName: "ellipsis") }
@@ -364,45 +393,8 @@ struct ShotWorkspace: View {
                 Label(L10n.string("Scene changed. Review these shots.", table: "Shots"), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, 28).padding(.bottom, 12)
             }
-            if !editingShots {
-                ShotMarkdownReader(list: model.list, scenes: scenes, selection: $model.selectedSceneID)
-            } else if scenes.isEmpty && orphanedShots.isEmpty {
-                emptyState(L10n.string("Add a scene to your screenplay.", table: "Shots"))
-            } else if visibleShots.isEmpty && orphanedShots.isEmpty {
-                emptyState(L10n.string("No shots yet.", table: "Shots"))
-            } else {
-                VStack(spacing: 0) {
-                    Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
-                        ForEach(scenes, id: \.id) { scene in Text(scene.numberedHeading).tag(scene.id) }
-                        ForEach(model.list.anchors.filter { anchor in !scenes.contains { $0.id == anchor.id } }) { anchor in
-                            Text(anchor.heading).tag(anchor.id)
-                        }
-                    }.frame(maxWidth: 420).padding(.bottom, 8)
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach($model.list.shots) { $shot in
-                                if shot.sceneID == scene?.id {
-                                    ShotRow(shot: $shot, number: (visibleShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
-                                    StoryboardImageStrip(document: document, shotID: shot.id)
-                                        .disabled(model.isGenerating)
-                                    Divider().padding(.leading, 48)
-                                }
-                            }
-                            if !orphanedShots.isEmpty {
-                                Text(L10n.string("Unlinked shots", table: "Shots")).font(.callout).foregroundStyle(.secondary).padding(.top, 24)
-                                ForEach($model.list.shots) { $shot in
-                                    if !scenes.contains(where: { $0.id == shot.sceneID }) {
-                                        Text(model.list.anchors.first(where: { $0.id == shot.sceneID })?.heading ?? L10n.string("Scene missing", table: "Shots"))
-                                            .font(.caption).foregroundStyle(.secondary).padding(.top, 12)
-                                        ShotRow(shot: $shot, number: (orphanedShots.firstIndex(where: { $0.id == shot.id }) ?? 0) + 1) { model.removeShot(shot.id) }
-                                            .disabled(model.isGenerating)
-                                    }
-                                }
-                            }
-                        }.frame(maxWidth: 760).padding(.horizontal, 32).padding(.bottom, 32)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+            ShotMarkdownReader(document: document, model: model, scenes: scenes, editing: editingShots) { shot in
+                blockingTarget = BlockingTarget(sceneID: shot.sceneID, shotID: shot.id)
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
@@ -423,14 +415,9 @@ struct ShotWorkspace: View {
         }
         .alert(L10n.string("Shot list", table: "Shots"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button(L10n.string("OK", table: "Shots")) { model.error = nil } } message: { Text(model.error ?? "") }
         .sheet(isPresented: $showingSetup) { setupView }
-        .sheet(isPresented: Binding(get: { blockingSceneID != nil }, set: { if !$0 { blockingSceneID = nil } })) {
-            if let blockingSceneID { BlockingPlanWorkspace(document: document, shots: model, sceneID: blockingSceneID) }
+        .sheet(item: $blockingTarget) { target in
+            BlockingPlanWorkspace(document: document, shots: model, sceneID: target.sceneID, shotID: target.shotID)
         }
-    }
-
-    private func emptyState(_ text: String) -> some View {
-        VStack { Spacer(); Text(text).font(.custom("Courier", size: 15)).foregroundStyle(.tertiary); Spacer() }
-            .frame(maxWidth: .infinity)
     }
 
     private var setupView: some View {
@@ -466,36 +453,5 @@ struct ShotWorkspace: View {
             if model.isDownloading { Text(L10n.string("Downloading and verifying…", table: "Shots")).font(.caption).foregroundStyle(.secondary) }
             HStack { Spacer(); Button(L10n.string("Done", table: "Shots")) { showingSetup = false }.keyboardShortcut(.defaultAction) }
         }.padding(28).frame(width: 460)
-    }
-}
-
-private struct ShotRow: View {
-    @Binding var shot: Shot
-    let number: Int
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            Text(String(format: "%02d", number))
-                .font(.system(size: 13, design: .monospaced)).foregroundStyle(.tertiary).frame(width: 32).padding(.top, 3)
-            VStack(alignment: .leading, spacing: 10) {
-                TextField("Shot title", text: Binding(get: { shot.title ?? "" }, set: { shot.title = $0.isEmpty ? nil : $0 }))
-                    .textFieldStyle(.plain).font(.headline)
-                TextField(L10n.string("Framing", table: "Shots"), text: $shot.framing)
-                    .font(.custom("Courier-Bold", size: 15)).textFieldStyle(.plain).accessibilityLabel(L10n.format("Shot %d framing", number, table: "Shots"))
-                TextField(L10n.string("Action", table: "Shots"), text: $shot.action, axis: .vertical)
-                    .textFieldStyle(.plain).font(.custom("Courier", size: 15)).lineLimit(1...8).accessibilityLabel(L10n.format("Shot %d action", number, table: "Shots"))
-                DisclosureGroup(L10n.string("Details", table: "Shots")) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        TextField(L10n.string("Camera movement", table: "Shots"), text: $shot.cameraMovement, axis: .vertical)
-                            .accessibilityLabel(L10n.format("Shot %d camera movement", number, table: "Shots"))
-                        TextField(L10n.string("Reason for this shot", table: "Shots"), text: $shot.rationale, axis: .vertical)
-                            .accessibilityLabel(L10n.format("Shot %d rationale", number, table: "Shots"))
-                    }.textFieldStyle(.plain).font(.callout).padding(.top, 8)
-                }.font(.caption).foregroundStyle(.secondary)
-            }
-        }.padding(.vertical, 20)
-            .contextMenu { Button(L10n.string("Delete shot", table: "Shots"), role: .destructive, action: remove) }
-            .accessibilityAction(named: Text(L10n.string("Delete shot", table: "Shots")), remove)
     }
 }

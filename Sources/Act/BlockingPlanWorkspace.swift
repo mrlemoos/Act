@@ -9,10 +9,11 @@ struct BlockingPlanWorkspace: View {
     @ObservedObject var document: FountainDocument
     @ObservedObject var shots: ShotWorkspaceModel
     let sceneID: String
+    var shotID: UUID? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        BlockingPlanWebView(document: document, shots: shots, sceneID: sceneID, close: { dismiss() })
+        BlockingPlanWebView(document: document, shots: shots, sceneID: sceneID, shotID: shotID, close: { dismiss() })
             .frame(minWidth: 850, idealWidth: 1120, minHeight: 650, idealHeight: 820)
             .interactiveDismissDisabled()
     }
@@ -22,9 +23,10 @@ private struct BlockingPlanWebView: NSViewRepresentable {
     @ObservedObject var document: FountainDocument
     @ObservedObject var shots: ShotWorkspaceModel
     let sceneID: String
+    let shotID: UUID?
     let close: () -> Void
 
-    func makeCoordinator() -> BlockingPlanBridge { BlockingPlanBridge(document: document, shots: shots, sceneID: sceneID, close: close) }
+    func makeCoordinator() -> BlockingPlanBridge { BlockingPlanBridge(document: document, shots: shots, sceneID: sceneID, shotID: shotID, close: close) }
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(context.coordinator, name: "blocking")
@@ -54,6 +56,7 @@ final class BlockingPlanBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
     private let document: FountainDocument
     private let shots: ShotWorkspaceModel
     private let sceneID: String
+    private let shotID: UUID?
     private let close: () -> Void
     private let recoveryURL: URL
     private let helperURL: URL?
@@ -67,9 +70,10 @@ final class BlockingPlanBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
     private var pendingOpen: (token: String, url: URL, data: Data)?
     private var run: BlockingHelperRun?
 
-    init(document: FountainDocument, shots: ShotWorkspaceModel, sceneID: String, recoveryDirectory: URL? = nil, helperURL: URL? = nil, close: @escaping () -> Void) {
+    init(document: FountainDocument, shots: ShotWorkspaceModel, sceneID: String, shotID: UUID? = nil, recoveryDirectory: URL? = nil, helperURL: URL? = nil, close: @escaping () -> Void) {
         self.document = document; self.shots = shots; self.sceneID = sceneID; self.close = close
         self.helperURL = helperURL
+        self.shotID = shotID
         let identity = (document.fileURL?.path ?? "untitled:\(document.automationID)") + "\n" + sceneID
         let hash = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         let root = recoveryDirectory ?? ProcessInfo.processInfo.environment["ACT_AUTOMATION_DIRECTORY"].map { URL(fileURLWithPath: $0) }
@@ -127,6 +131,7 @@ final class BlockingPlanBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
             case "ready":
                 var context: [String: Any] = ["scene": try sceneData(), "runtime": shots.executableURL?.path as Any? ?? NSNull(),
                                              "model": shots.modelURL?.path as Any? ?? NSNull(), "recovery": recovery?.state as Any? ?? NSNull()]
+                if let shotID { context["shotID"] = shotID.uuidString }
                 if let initialError { context["initialError"] = initialError }
                 let data = try JSONSerialization.data(withJSONObject: context)
                 evaluate("window.blocking.start(\(String(decoding: data, as: UTF8.self)))")

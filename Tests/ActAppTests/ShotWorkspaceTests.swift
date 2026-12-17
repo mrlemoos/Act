@@ -131,7 +131,7 @@ struct ShotWorkspaceTests {
         let runtime = folder.appendingPathComponent("llama-completion")
         let fixture = """
         #!/bin/sh
-        printf '%s' '{"shots":[{"title":"Mara at the table","framing":"Mid shot","action":"Mara waits at the table as the kitchen comes into view.","camera_movement":"Pull-out","rationale":"The widening frame makes her feel isolated."}]}'
+        printf '%s' '{"shots":[{"title":"Mara at the table","framing":"Mid shot","action":"Mara waits at the table as the *kitchen* comes into view.","camera_movement":"Pull-out","rationale":"The widening frame makes her feel isolated."}]}'
         """
         try fixture.write(to: runtime, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: runtime.path)
@@ -159,7 +159,7 @@ struct ShotWorkspaceTests {
 
         ### Mara at the table
 
-        Mara waits at the table as the kitchen comes into view. The widening frame makes her feel isolated.
+        Mara waits at the table as the *kitchen* comes into view. The widening frame makes her feel isolated.
 
         """)
         #expect(try String(contentsOf: screenplay, encoding: .utf8) == source)
