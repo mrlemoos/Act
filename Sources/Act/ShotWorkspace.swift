@@ -14,6 +14,8 @@ final class ShotWorkspaceModel: ObservableObject {
         }
     }
     @Published private(set) var automationRevision = UUID().uuidString
+    @Published var markdownDraft: String?
+    private var markdownRevision: String?
     @Published var selectedSceneID = ""
     @Published var isDirty = false
     @Published var fileURL: URL?
@@ -93,6 +95,24 @@ final class ShotWorkspaceModel: ObservableObject {
     func removeShot(_ id: UUID) {
         guard !isGenerating else { return }
         list.shots.removeAll { $0.id == id }
+    }
+
+    func editMarkdown(scenes: [SceneAnchor] = []) {
+        guard !isGenerating, markdownDraft == nil else { return }
+        do {
+            markdownDraft = try ShotMarkdown.editingSource(for: list, scenes: scenes)
+            markdownRevision = automationRevision
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func applyMarkdown(scenes: [SceneAnchor]) {
+        guard let markdownDraft else { return }
+        do {
+            guard markdownRevision == automationRevision else { throw DocumentError.externalChange }
+            let updated = try ShotMarkdown.applying(markdownDraft, to: list, scenes: scenes)
+            if updated != list { list = updated }
+            self.markdownDraft = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     func save(asCopy: Bool = false) {
@@ -190,11 +210,23 @@ final class ShotWorkspaceModel: ObservableObject {
         }
     }
 
-    func generate(scene: FountainScene, source: String, screenplayURL: URL? = nil) {
+    func generateFromMarkdown(scene: FountainScene, section: ShotMarkdown.SceneSection, scenes: [SceneAnchor], source: String, screenplayURL: URL?) {
+        guard let draft = markdownDraft, !isGenerating, !isDownloading else { return }
+        do {
+            guard markdownRevision == automationRevision else { throw DocumentError.externalChange }
+            let edited = try ShotMarkdown.applying(draft, to: list, scenes: scenes)
+            generate(scene: scene, source: source, screenplayURL: screenplayURL, markdown: (draft, section, edited))
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func generate(scene: FountainScene, source: String, screenplayURL: URL? = nil,
+                  markdown: (source: String, section: ShotMarkdown.SceneSection, list: ShotListDocument)? = nil) {
         guard !isGenerating, !isDownloading else { return }
         guard let executableURL, let modelURL else { error = L10n.string("Choose a local runtime and model first.", table: "Shots"); return }
         let anchor = SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)
-        if list.shots.contains(where: { $0.sceneID == scene.id }) {
+        let startingList = markdown?.list ?? list
+        let startingRevision = automationRevision
+        if startingList.shots.contains(where: { $0.sceneID == scene.id }) {
             let alert = NSAlert()
             alert.messageText = L10n.string("Replace this scene's shots?", table: "Shots")
             alert.informativeText = L10n.string("Generation will replace existing shots for this scene only after it succeeds. Save a copy first to keep the current version.", table: "Shots")
@@ -211,10 +243,23 @@ final class ShotWorkspaceModel: ObservableObject {
                 try Task.checkCancellation()
                 guard screenplayFingerprint == SceneAnchor.digest(source) else { throw FountainContextError.conflict }
                 let previous = list
-                var generated = list
-                try generated.replaceShots(for: anchor, with: shots)
+                guard automationRevision == startingRevision else { throw DocumentError.externalChange }
+                var generated = startingList
+                let existingHeading = generated.anchors.first { $0.id == scene.id }?.heading
+                var refreshed = anchor
+                refreshed.heading = existingHeading ?? anchor.heading
+                try generated.replaceShots(for: refreshed, with: shots)
+                let order = Dictionary(uniqueKeysWithValues: startingList.anchors.enumerated().map { ($0.element.id, $0.offset) })
+                generated.anchors.sort { order[$0.id, default: Int.max] < order[$1.id, default: Int.max] }
+                let updatedSource = try markdown.map {
+                    try ShotMarkdown.replacingSceneBody(in: $0.source, section: $0.section, with: generated)
+                }
                 generated.sourceFingerprint = SceneAnchor.digest(source)
                 list = generated
+                if let updatedSource {
+                    markdownDraft = updatedSource
+                    markdownRevision = automationRevision
+                }
                 status = L10n.format(shots.count == 1 ? "Generated %d shot. Review and edit before saving." : "Generated %d shots. Review and edit before saving.", shots.count, table: "Shots")
                 do {
                     if let url = try saveGeneratedMarkdown(generated, previous: previous, screenplayURL: screenplayURL) {
@@ -314,7 +359,8 @@ struct ShotWorkspace: View {
     @ObservedObject var document: FountainDocument
     @ObservedObject private var model: ShotWorkspaceModel
     @State private var showingSetup = false
-    @State private var editingShots = false
+    @State private var markdownSelection: TextSelection?
+    @State private var openedMarkdown = false
     private struct BlockingTarget: Identifiable {
         let sceneID: String
         let shotID: UUID
@@ -334,44 +380,147 @@ struct ShotWorkspace: View {
     private var anchors: [SceneAnchor] { scenes.map { SceneAnchor(id: $0.id, heading: $0.heading, text: $0.text) } }
 
     var body: some View {
+        Group {
+            if model.markdownDraft != nil {
+                markdownEditor
+            } else {
+                readerWorkspace
+            }
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .onAppear {
+            model.prepare(source: document.source, name: document.fileURL?.deletingPathExtension().lastPathComponent, identity: document.fileURL?.path ?? "untitled:" + untitledIdentity)
+            if model.selectedSceneID.isEmpty { model.selectedSceneID = scenes.first?.id ?? model.list.anchors.first?.id ?? "" }
+            if !openedMarkdown, !scenes.isEmpty || !model.list.shots.isEmpty {
+                openedMarkdown = true
+                model.editMarkdown(scenes: anchors)
+            }
+        }
+        .onChange(of: scenes.map(\.id)) { _, ids in
+            if !ids.contains(model.selectedSceneID), !model.list.anchors.contains(where: { $0.id == model.selectedSceneID }) {
+                model.selectedSceneID = ids.first ?? ""
+            }
+        }
+        .alert(L10n.string("Shot list", table: "Shots"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button(L10n.string("OK", table: "Shots")) { model.error = nil } } message: { Text(model.error ?? "") }
+        .sheet(isPresented: $showingSetup) { setupView }
+        .sheet(item: $blockingTarget) { target in
+            BlockingPlanWorkspace(document: document, shots: model, sceneID: target.sceneID, shotID: target.shotID)
+        }
+    }
+
+    private var markdownEditor: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Shot list Markdown", systemImage: "doc.plaintext")
+                    .font(.headline)
+                Spacer()
+                ControlGroup {
+                    formatButton("Bold", icon: "bold", marker: "**")
+                        .keyboardShortcut("b", modifiers: .command)
+                    formatButton("Italic", icon: "italic", marker: "*")
+                        .keyboardShortcut("i", modifiers: .command)
+                    formatButton("Bold italic", icon: "bold", marker: "***")
+                        .keyboardShortcut("b", modifiers: [.command, .option])
+                    formatButton("Normal text", icon: "textformat", marker: "")
+                        .keyboardShortcut("0", modifiers: [.command, .option])
+                }
+                .disabled(model.isGenerating)
+                if model.isGenerating || model.isDownloading {
+                    ProgressView().controlSize(.small)
+                    Button("Stop") { model.cancel() }
+                } else {
+                    Button("Generate") { generateAtCursor() }
+                        .disabled(sectionAtCursor == nil)
+                        .help("Generate shots under the scene heading above the cursor")
+                }
+                Button("Cancel") { model.markdownDraft = nil }.disabled(model.isGenerating)
+                Button("Apply") { model.applyMarkdown(scenes: anchors) }
+                    .disabled(model.isGenerating)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal, 28).padding(.vertical, 16)
+            .background(.bar)
+            Divider()
+            ShotMarkdownTextEditor(
+                text: Binding(get: { model.markdownDraft ?? "" }, set: { model.markdownDraft = $0 }),
+                selection: $markdownSelection,
+                editable: !model.isGenerating
+            )
+            .frame(maxWidth: 820)
+            .padding(.horizontal, 24)
+            Divider()
+            Text("Generate uses the scene heading above the cursor. Keep Act comments to retain existing links.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 28).padding(.vertical, 10)
+        }
+    }
+
+    private var sectionAtCursor: ShotMarkdown.SceneSection? {
+        guard let source = model.markdownDraft else { return nil }
+        let range: Range<String.Index>
+        if let indices = markdownSelection?.indices {
+            guard case .selection(let selection) = indices else { return nil }
+            range = selection
+        } else {
+            range = source.startIndex..<source.startIndex
+        }
+        return ShotMarkdown.sceneSection(in: source, selection: range, scenes: anchors)
+    }
+
+    private func generateAtCursor() {
+        guard let section = sectionAtCursor, let target = scenes.first(where: { $0.id == section.sceneID }) else { return }
+        if model.modelURL == nil || model.executableURL == nil {
+            showingSetup = true
+            return
+        }
+        // Keep a valid selection above the body that will be replaced.
+        let position = section.heading.lowerBound
+        markdownSelection = TextSelection(range: position..<position)
+        model.generateFromMarkdown(scene: target, section: section, scenes: anchors,
+                                   source: document.source, screenplayURL: document.fileURL)
+    }
+
+    private func formatButton(_ title: String, icon: String, marker: String) -> some View {
+        Button {
+            guard var source = model.markdownDraft else { return }
+            let selection: Range<String.Index>
+            if let indices = markdownSelection?.indices {
+                guard case .selection(let range) = indices else { return }
+                selection = range
+            } else {
+                selection = source.endIndex..<source.endIndex
+            }
+            let applied = MarkdownEmphasis.apply(marker, to: &source, selection: selection)
+            model.markdownDraft = source
+            markdownSelection = TextSelection(range: applied)
+        } label: {
+            if marker == "***" {
+                Text("BI").bold().italic()
+            } else {
+                Label(title, systemImage: icon).labelStyle(.iconOnly)
+            }
+        }
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private var readerWorkspace: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Button(editingShots ? "Read shots" : "Edit shots", systemImage: editingShots ? "doc.richtext" : "pencil") {
-                    editingShots.toggle()
-                }
-                .disabled(model.list.shots.isEmpty || model.isGenerating)
+                Button("Edit Markdown", systemImage: "pencil") { model.editMarkdown(scenes: anchors) }
+                    .disabled(model.isGenerating || (scenes.isEmpty && model.list.shots.isEmpty))
                 if model.isDirty {
                     Circle().fill(.secondary).frame(width: 5, height: 5)
                         .help(L10n.string("Unsaved shot-list changes", table: "Shots")).accessibilityLabel(L10n.string("Unsaved shot-list changes", table: "Shots"))
                 }
                 Spacer()
-                if !scenes.isEmpty {
-                    Picker(L10n.string("Scene", table: "Shots"), selection: $model.selectedSceneID) {
-                        ForEach(scenes, id: \.id) { scene in
-                            Text(scene.numberedHeading).tag(scene.id)
-                        }
-                        if let anchor = model.list.anchors.first(where: { $0.id == model.selectedSceneID }), scene == nil {
-                            Text(anchor.heading).tag(anchor.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 250)
-                    .help("Scene for shot generation and manual additions")
-                }
-                if model.isGenerating || model.isDownloading {
-                    ProgressView().controlSize(.small)
-                        .accessibilityLabel(model.isGenerating ? L10n.string("Generating shots", table: "Shots") : L10n.string("Downloading model", table: "Shots"))
-                    Button(L10n.string("Cancel", table: "Shots")) { model.cancel() }
-                } else {
-                    Button(L10n.string("Generate", table: "Shots")) {
-                        if model.modelURL == nil || model.executableURL == nil { showingSetup = true }
-                        else if let scene { model.generate(scene: scene, source: document.source, screenplayURL: document.fileURL) }
-                    }.disabled(scene == nil)
-                }
                 Button {
                     if let scene {
                         model.addShot(anchor: SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text))
-                        editingShots = true
+                        model.editMarkdown(scenes: anchors)
                     }
                 } label: { Image(systemName: "plus") }
                 .disabled(scene == nil || model.isGenerating).help(L10n.string("Add shot", table: "Shots")).accessibilityLabel(L10n.string("Add shot", table: "Shots"))
@@ -393,30 +542,9 @@ struct ShotWorkspace: View {
                 Label(L10n.string("Scene changed. Review these shots.", table: "Shots"), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, 28).padding(.bottom, 12)
             }
-            ShotMarkdownReader(document: document, model: model, scenes: scenes, editing: editingShots) { shot in
+            ShotMarkdownReader(document: document, model: model, scenes: scenes) { shot in
                 blockingTarget = BlockingTarget(sceneID: shot.sceneID, shotID: shot.id)
             }
-        }
-        .background(Color(nsColor: .textBackgroundColor))
-        .onAppear {
-            model.prepare(source: document.source, name: document.fileURL?.deletingPathExtension().lastPathComponent, identity: document.fileURL?.path ?? "untitled:" + untitledIdentity)
-            if model.selectedSceneID.isEmpty { model.selectedSceneID = scenes.first?.id ?? model.list.anchors.first?.id ?? "" }
-        }
-        .onChange(of: model.list.shots.isEmpty) { _, empty in
-            if empty { editingShots = false }
-        }
-        .onChange(of: model.isGenerating) { _, generating in
-            if generating { editingShots = false }
-        }
-        .onChange(of: scenes.map(\.id)) { _, ids in
-            if !ids.contains(model.selectedSceneID), !model.list.anchors.contains(where: { $0.id == model.selectedSceneID }) {
-                model.selectedSceneID = ids.first ?? ""
-            }
-        }
-        .alert(L10n.string("Shot list", table: "Shots"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button(L10n.string("OK", table: "Shots")) { model.error = nil } } message: { Text(model.error ?? "") }
-        .sheet(isPresented: $showingSetup) { setupView }
-        .sheet(item: $blockingTarget) { target in
-            BlockingPlanWorkspace(document: document, shots: model, sceneID: target.sceneID, shotID: target.shotID)
         }
     }
 

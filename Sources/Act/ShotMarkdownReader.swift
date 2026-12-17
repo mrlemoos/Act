@@ -5,7 +5,6 @@ struct ShotMarkdownReader: View {
     @ObservedObject var document: FountainDocument
     @ObservedObject var model: ShotWorkspaceModel
     let scenes: [FountainScene]
-    let editing: Bool
     let openBlocking: (Shot) -> Void
     @State private var pages: [String: Page] = [:]
     @State private var failed = false
@@ -16,6 +15,7 @@ struct ShotMarkdownReader: View {
 
     private struct Page {
         let heading: String
+        let notes: String?
         let shots: [Entry]
     }
 
@@ -27,8 +27,16 @@ struct ShotMarkdownReader: View {
     }
 
     private var navigation: [SceneAnchor] {
-        list.anchors.filter { pages[$0.id] != nil }
+        let planned = Set(list.shots.map(\.sceneID))
+        return list.anchors.filter { pages[$0.id] != nil && (planned.contains($0.id) || $0.markdownNotes != nil) }
     }
+
+    private var unplannedScenes: [FountainScene] {
+        let planned = Set(list.shots.map(\.sceneID)).union(list.anchors.filter { $0.markdownNotes != nil }.map(\.id))
+        return scenes.filter { !planned.contains($0.id) }
+    }
+
+    @State private var showingUnplannedScenes = false
 
     var body: some View {
         ScrollViewReader { reader in
@@ -42,18 +50,9 @@ struct ShotMarkdownReader: View {
                             .padding(.bottom, 8)
                         ForEach(navigation) { scene in
                             let page = pages[scene.id]
-                            Button {
-                                model.selectedSceneID = scene.id
+                            sceneButton(id: scene.id, heading: page.map { inline($0.heading) } ?? AttributedString(scene.heading)) {
                                 reader.scrollTo(scene.id, anchor: .top)
-                            } label: {
-                                Text(page.map { inline($0.heading) } ?? AttributedString(scene.heading))
-                                    .font(.system(.caption, design: .monospaced, weight: .semibold))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .foregroundStyle(selection == scene.id ? Color.accentColor : Color.primary)
-                                    .padding(.horizontal, 10).padding(.vertical, 8)
-                                    .background(selection == scene.id ? Color.accentColor.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                            }.buttonStyle(.plain)
-                                .accessibilityAddTraits(selection == scene.id ? .isSelected : [])
+                            }
 
                             if let page {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -82,6 +81,18 @@ struct ShotMarkdownReader: View {
                                 .padding(.bottom, 6)
                             }
                         }
+                        if !unplannedScenes.isEmpty {
+                            DisclosureGroup("Scenes without shots", isExpanded: $showingUnplannedScenes) {
+                                ForEach(unplannedScenes, id: \.id) { scene in
+                                    sceneButton(id: scene.id, heading: AttributedString(scene.numberedHeading)) {
+                                        reader.scrollTo("unplanned-scene", anchor: .top)
+                                    }
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(10)
+                        }
                     }.padding(12)
                 }
                 .frame(minWidth: 160, idealWidth: 220, maxWidth: 240)
@@ -101,15 +112,29 @@ struct ShotMarkdownReader: View {
                                 .id(scene.id)
 
                             if let page {
+                                if let notes = page.notes {
+                                    Text(inline(notes))
+                                        .font(.system(size: 17, design: .serif))
+                                        .lineSpacing(6)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                                 ForEach(page.shots) { entry in
                                     shotView(entry, sceneID: scene.id)
                                         .id(entry.id)
                                 }
                             }
                         }
+                        if let current = unplannedScenes.first(where: { $0.id == selection }) {
+                            Text(current.heading)
+                                .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                                .accessibilityHeading(.h1)
+                                .id("unplanned-scene")
+                            Text(L10n.string("No shots yet.", table: "Shots"))
+                                .foregroundStyle(.secondary)
+                        }
                         if failed {
                             Text("Could not render the shot list.").foregroundStyle(.secondary)
-                        } else if navigation.isEmpty {
+                        } else if navigation.isEmpty && scenes.isEmpty {
                             Text(L10n.string(scenes.isEmpty ? "Add a scene to your screenplay." : "No shots yet.", table: "Shots"))
                                 .foregroundStyle(.secondary)
                         }
@@ -119,49 +144,48 @@ struct ShotMarkdownReader: View {
                     .padding(.horizontal, 32).padding(.vertical, 28)
                     .frame(maxWidth: .infinity)
                 }
+                .onChange(of: selection) { _, selected in
+                    if pages[selected] == nil { reader.scrollTo("unplanned-scene", anchor: .top) }
+                }
             }
+        }
+        .onAppear {
+            showingUnplannedScenes = list.shots.isEmpty || unplannedScenes.contains { $0.id == selection }
         }
         .task(id: list) { refresh() }
     }
 
-    private func binding<Value>(_ id: UUID, _ keyPath: WritableKeyPath<Shot, Value>, fallback: Value) -> Binding<Value> {
-        Binding {
-            model.list.shots.first { $0.id == id }?[keyPath: keyPath] ?? fallback
-        } set: { value in
-            guard !model.isGenerating, let index = model.list.shots.firstIndex(where: { $0.id == id }) else { return }
-            model.list.shots[index][keyPath: keyPath] = value
+    private func sceneButton(id: String, heading: AttributedString, scroll: @escaping () -> Void) -> some View {
+        Button {
+            model.selectedSceneID = id
+            scroll()
+        } label: {
+            Text(heading)
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(selection == id ? Color.accentColor : Color.primary)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(selection == id ? Color.accentColor.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == id ? .isSelected : [])
     }
 
     private func shotView(_ entry: Entry, sceneID: String) -> some View {
-        let title = binding(entry.id, \.title, fallback: nil)
-        let titleText = Binding(get: { title.wrappedValue ?? "" }, set: { title.wrappedValue = $0.isEmpty ? nil : $0 })
-
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             Divider()
-            if editing {
-                HStack {
-                    TextField("Framing", text: binding(entry.id, \.framing, fallback: ""))
-                    TextField("Camera movement", text: binding(entry.id, \.cameraMovement, fallback: ""))
-                }.font(.system(.caption, design: .monospaced))
-            } else {
-                Text(inline(entry.type))
-                    .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHeading(.h2)
-            }
+            Text(inline(entry.type))
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHeading(.h2)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if editing {
-                    TextField("Shot title", text: titleText)
-                } else {
-                    Text(inline(entry.title)).accessibilityHeading(.h3)
-                }
+                Text(inline(entry.title)).accessibilityHeading(.h3)
                 Button {
                     if let shot = list.shots.first(where: { $0.id == entry.id }) { openBlocking(shot) }
                 } label: {
-                    Image(systemName: "viewfinder")
-                        .font(.body)
+                    Image(systemName: "viewfinder").font(.body)
                 }
                 .buttonStyle(.borderless)
                 .help("Open blocking plan for this shot")
@@ -170,27 +194,17 @@ struct ShotMarkdownReader: View {
             }
             .font(.system(size: 26, weight: .semibold, design: .serif))
 
-            if editing {
-                TextField("What the shot shows", text: binding(entry.id, \.action, fallback: ""), axis: .vertical)
-                    .lineLimit(3...12)
-                TextField("What the shot should make the viewer feel", text: binding(entry.id, \.rationale, fallback: ""), axis: .vertical)
-                    .lineLimit(2...8)
-                if scenes.contains(where: { $0.id == sceneID }) {
-                    StoryboardImageStrip(document: document, shotID: entry.id)
-                }
-            } else if !entry.paragraph.isEmpty {
+            if !entry.paragraph.isEmpty {
                 Text(inline(entry.paragraph))
                     .font(.system(size: 17, design: .serif))
                     .lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .padding(.bottom, 8)
-        .contextMenu {
-            if editing {
-                Button(L10n.string("Delete shot", table: "Shots"), role: .destructive) { model.removeShot(entry.id) }
+            if scenes.contains(where: { $0.id == sceneID }) {
+                StoryboardImageStrip(document: document, shotID: entry.id)
             }
         }
+        .padding(.bottom, 8)
     }
 
     private func inline(_ markdown: String) -> AttributedString {
@@ -202,7 +216,7 @@ struct ShotMarkdownReader: View {
         do {
             let markdown = String(decoding: try ShotMarkdown.data(for: list), as: UTF8.self)
             let shotsByScene = Dictionary(grouping: list.shots, by: \.sceneID)
-            let sceneIDs = list.anchors.map(\.id).filter { shotsByScene[$0] != nil }
+            let sceneIDs = list.anchors.map(\.id)
             // The renderer escapes content so only structural headings start with a Markdown marker.
             let sections = ("\n" + markdown).components(separatedBy: "\n# ").dropFirst()
             pages = Dictionary(uniqueKeysWithValues: zip(sceneIDs, sections).map { id, section in
@@ -216,10 +230,13 @@ struct ShotMarkdownReader: View {
                     } else if !entries.isEmpty, text.hasPrefix("### ") {
                         entries[entries.count - 1].title = String(text.dropFirst(4))
                     } else if !entries.isEmpty {
-                        entries[entries.count - 1].paragraph = text
+                        if !entries[entries.count - 1].paragraph.isEmpty {
+                            entries[entries.count - 1].paragraph += "\n\n"
+                        }
+                        entries[entries.count - 1].paragraph += text
                     }
                 }
-                return (id, Page(heading: blocks.first ?? "", shots: entries))
+                return (id, Page(heading: blocks.first ?? "", notes: list.anchors.first { $0.id == id }?.markdownNotes, shots: entries))
             })
             failed = false
         } catch {

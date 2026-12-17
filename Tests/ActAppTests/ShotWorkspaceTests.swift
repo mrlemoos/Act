@@ -165,6 +165,69 @@ struct ShotWorkspaceTests {
         #expect(try String(contentsOf: screenplay, encoding: .utf8) == source)
     }
 
+    @Test("Editing Markdown preserves shot links and exports the edited prose")
+    func editingMarkdownPreservesLinks() throws {
+        let anchor = SceneAnchor(id: "pier", heading: "EXT. PIER - NIGHT", text: "Mara waits.")
+        let shot = Shot(sceneID: anchor.id, framing: "Mid shot", action: "Mara waits.", cameraMovement: "Pull-out", rationale: "Hold the tension.", title: "At the pier")
+        let original = ShotListDocument(source: "Mara waits.", anchors: [anchor], shots: [shot])
+        let source = try ShotMarkdown.editingSource(for: original)
+        #expect(try ShotMarkdown.applying(source, to: original, scenes: [anchor]) == original)
+
+        let edited = source.replacingOccurrences(of: "### At the pier", with: "### The folded ticket")
+            .replacingOccurrences(of: "Mara waits. Hold the tension.", with: "Mara studies the ***ticket***.\n\nKeep the frame quiet.")
+            + "\n## Wide shot\n\n### The empty pier\n\nThe pier stretches into darkness.\n"
+        let updated = try ShotMarkdown.applying(edited, to: original, scenes: [anchor])
+        let first = try #require(updated.shots.first)
+        #expect(first.id == shot.id)
+        #expect(first.cameraMovement == "Pull-out")
+        #expect(first.title == "The folded ticket")
+        #expect(updated.shots.count == 2)
+        #expect(updated.shots.last?.id != shot.id)
+        let exported = String(decoding: try ShotMarkdown.data(for: updated), as: UTF8.self)
+        #expect(exported.contains("### The folded ticket\n\nMara studies the ***ticket***.\n\nKeep the frame quiet."))
+        #expect(!exported.contains("<!-- act-"))
+    }
+
+    @Test("Markdown emphasis can replace existing styles or return to normal text")
+    func markdownEmphasisChangesSelection() throws {
+        var source = "The folded ticket"
+        var selection = try #require(source.range(of: "folded"))
+        selection = MarkdownEmphasis.apply("**", to: &source, selection: selection)
+        #expect(source == "The **folded** ticket")
+        selection = MarkdownEmphasis.apply("*", to: &source, selection: selection)
+        #expect(source == "The *folded* ticket")
+        selection = MarkdownEmphasis.apply("***", to: &source, selection: selection)
+        #expect(source == "The ***folded*** ticket")
+        #expect(source[selection] == "folded")
+        _ = MarkdownEmphasis.apply("", to: &source, selection: source.startIndex..<source.endIndex)
+        #expect(source == "The folded ticket")
+    }
+
+    @Test("Cursor generation replaces only the selected scene body")
+    func cursorGenerationIsScoped() throws {
+        let first = SceneAnchor(id: "pier", heading: "EXT. PIER - NIGHT", text: "Mara waits.")
+        let second = SceneAnchor(id: "cabin", heading: "INT. CABIN - NIGHT", text: "A seat sits empty.")
+        let third = SceneAnchor(id: "shore", heading: "EXT. SHORE - NIGHT", text: "The ferry sails.")
+        let shot = Shot(sceneID: second.id, framing: "Wide shot", action: "Empty seat.", title: "Inside")
+        var list = ShotListDocument(source: "", anchors: [second], shots: [shot])
+        let original = try ShotMarkdown.editingSource(for: list, scenes: [first, second, third])
+        let source = original.replacingOccurrences(of: "\n\n## Wide shot", with: "\n\nKeep the cabin *quiet*.\n\n## Wide shot")
+        list = try ShotMarkdown.applying(source, to: list, scenes: [first, second, third])
+        #expect(list.anchors.first { $0.id == second.id }?.markdownNotes == "Keep the cabin *quiet*.")
+        let selection = try #require(source.range(of: "Keep the cabin *quiet*."))
+        let section = try #require(ShotMarkdown.sceneSection(in: source, selection: selection, scenes: [first, second, third]))
+        let heading = try #require(source.range(of: "INT. CABIN - NIGHT"))
+        #expect(ShotMarkdown.sceneSection(in: source, selection: heading, scenes: [first, second, third])?.sceneID == second.id)
+        #expect(section.sceneID == second.id)
+        try list.replaceShots(for: second, with: [Shot(sceneID: second.id, framing: "Close-up", action: "The window reflects the seat.", title: "Reflection")])
+        let generated = try ShotMarkdown.replacingSceneBody(in: source, section: section, with: list)
+        #expect(generated.hasPrefix(String(source[..<section.body.lowerBound])))
+        #expect(generated.hasSuffix(String(source[section.body.upperBound...])))
+        #expect(generated.contains("Keep the cabin *quiet*.\n\n## Close-up"))
+        #expect(generated.contains("### Reflection"))
+        #expect(!generated.contains("Empty seat."))
+    }
+
     @Test("Generation cannot start another operation while downloading or generating")
     func generationDoesNotReenterBusyWorkspace() throws {
         let source = "INT. KITCHEN - DAWN\n\nMara waits.\n"

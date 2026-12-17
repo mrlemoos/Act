@@ -6,9 +6,10 @@ public struct Shot: Codable, Identifiable, Equatable, Sendable {
     public var sceneID: String
     public var title: String?
     public var framing: String
-    public var action: String
+    public var markdownDescription: String?
+    public var action: String { didSet { if action != oldValue { markdownDescription = nil } } }
     public var cameraMovement: String
-    public var rationale: String
+    public var rationale: String { didSet { if rationale != oldValue { markdownDescription = nil } } }
 
     public init(id: UUID = UUID(), sceneID: String, framing: String = "", action: String = "", cameraMovement: String = "", rationale: String = "", title: String? = nil) {
         self.id = id
@@ -25,6 +26,7 @@ public struct SceneAnchor: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var heading: String
     public var fingerprint: String
+    public var markdownNotes: String?
 
     public init(id: String, heading: String, text: String) {
         self.id = id
@@ -69,8 +71,12 @@ public struct ShotListDocument: Codable, Equatable, Sendable {
 
     /// Accept new scene text only when the user explicitly regenerates or acknowledges the revision.
     public mutating func acknowledge(_ anchor: SceneAnchor) {
+        var updated = anchor
+        if updated.markdownNotes == nil {
+            updated.markdownNotes = anchors.first(where: { $0.id == anchor.id })?.markdownNotes
+        }
         anchors.removeAll { $0.id == anchor.id }
-        anchors.append(anchor)
+        anchors.append(updated)
     }
 
     public mutating func replaceShots(for anchor: SceneAnchor, with replacements: [Shot]) throws {

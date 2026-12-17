@@ -288,7 +288,9 @@ public struct SceneIdentityDocument: Codable, Equatable, Sendable {
                   let scene = screenplay.scenes.first(where: { $0.id == anchor.id }),
                   record.fingerprint == SceneAnchor.digest(SceneNumbering.canonical(scene)),
                   record.numberingFingerprints.contains(anchor.fingerprint) else { continue }
-            result.anchors[index] = SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)
+            var updated = SceneAnchor(id: scene.id, heading: scene.heading, text: scene.text)
+            updated.markdownNotes = anchor.markdownNotes
+            result.anchors[index] = updated
         }
         return result
     }
