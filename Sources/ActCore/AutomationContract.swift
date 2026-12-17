@@ -2,7 +2,7 @@ import Foundation
 
 public enum AutomationContract {
     public static func schema() throws -> AutomationValue {
-        guard let url = Bundle.module.url(forResource: "automation-v1", withExtension: "json") else { throw AutomationFailure("missing_contract", "Automation contract resource is missing.") }
+        guard let url = ActResources.bundle.url(forResource: "automation-v1", withExtension: "json") else { throw AutomationFailure("missing_contract", "Automation contract resource is missing.") }
         return try JSONDecoder().decode(AutomationValue.self, from: Data(contentsOf: url))
     }
 

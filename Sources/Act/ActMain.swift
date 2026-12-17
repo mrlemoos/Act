@@ -5,6 +5,21 @@ import SwiftUI
 @main
 struct ActMain {
     @MainActor static func main() {
+        if CommandLine.arguments.dropFirst() == ["--verify-resources"] {
+            do {
+                _ = try AutomationContract.schema()
+                _ = try ShotMarkdown.data(for: ShotListDocument(source: ""))
+                guard BlockingPlanResources.editorURL != nil,
+                      L10n.string("Shot list", table: "Shots", locale: "fr-FR") != "Shot list" else {
+                    throw CocoaError(.fileReadNoSuchFile)
+                }
+                return
+            } catch {
+                FileHandle.standardError.write(Data("Act resource check failed: \(error.localizedDescription)\n".utf8))
+                exit(EXIT_FAILURE)
+            }
+        }
+
         let app = NSApplication.shared
         let delegate = ActApplicationDelegate()
         app.delegate = delegate

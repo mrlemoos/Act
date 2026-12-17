@@ -44,6 +44,7 @@ async function verifyApp(app: string, exec: Run) {
   for (const locale of (await readdir('Resources')).filter(name => name.endsWith('.lproj'))) {
     await exec(['diff', '-rq', `Resources/${locale}`, `${app}/Contents/Resources/${locale}`]);
   }
+  await exec(['env', 'PATH=/usr/bin:/bin', `${app}/Contents/MacOS/Act`, '--verify-resources']);
   const schema = JSON.parse(await exec(['env', 'PATH=/usr/bin:/bin', `${app}/Contents/Helpers/act`, 'schema']));
   if (!schema || typeof schema !== 'object') throw new Error('Invalid bundled CLI schema');
 }

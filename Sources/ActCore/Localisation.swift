@@ -38,7 +38,7 @@ public enum L10n {
         return String(format: string(key, table: table, locale: selected), locale: Locale(identifier: selected), arguments: arguments)
     }
 
-    static var resourceBundle: Bundle { .module }
+    static var resourceBundle: Bundle { ActResources.bundle }
 
     private static func bundle(for language: String) -> Bundle? {
         if let path = resourceBundle.path(forResource: language, ofType: "lproj") {
